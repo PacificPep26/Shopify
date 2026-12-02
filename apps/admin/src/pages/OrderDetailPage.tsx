@@ -68,6 +68,7 @@ export function OrderDetailPage() {
   const syncOrderCache = (updated: Order) => {
     queryClient.setQueryData(["order", id], updated);
     queryClient.invalidateQueries({ queryKey: ["orders"] });
+    queryClient.invalidateQueries({ queryKey: ["analytics"] });
   };
 
   const handleMutationError = (err: unknown, inModal: boolean) => {
@@ -252,6 +253,10 @@ export function OrderDetailPage() {
   const fulfillmentInfo = getFulfillmentStatusLabel(order.fulfillmentStatus);
 
   const isPendingPayment = (order.financialStatus ?? "pending") === "pending";
+  const isBankTransferPending =
+    !cancelled &&
+    isPendingPayment &&
+    order.payment?.method === "bank_transfer";
   const hasFulfillableItems = (order.items ?? []).some(
     (it) => getRemainingFulfillQty(it) > 0
   );
@@ -368,7 +373,9 @@ export function OrderDetailPage() {
             <h2 className="font-semibold text-[length:var(--font-title)] text-[var(--color-text)]">
               Đơn hàng {formatOrderCode(order)}
             </h2>
-            <Badge tone={financialInfo.tone}>{financialInfo.label}</Badge>
+            <Badge tone={isBankTransferPending ? "warning" : financialInfo.tone}>
+              {isBankTransferPending ? "Chờ nhận tiền" : financialInfo.label}
+            </Badge>
             <Badge tone={fulfillmentInfo.tone}>{fulfillmentInfo.label}</Badge>
             {cancelled && <Badge tone="danger">Đã hủy</Badge>}
             {closed && <Badge tone="neutral">Đã lưu trữ</Badge>}
@@ -443,6 +450,33 @@ export function OrderDetailPage() {
             </Button>
           </div>
         </div>
+
+        {isBankTransferPending && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-[var(--space-3)] rounded-[var(--radius-md)] border border-[color-mix(in_srgb,var(--color-warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-warning)_12%,var(--color-surface))] px-[var(--space-4)] py-[var(--space-3)] text-[length:var(--font-base)] text-[var(--color-text)]"
+          >
+            <div className="flex min-w-0 flex-wrap items-center gap-[var(--space-2)]">
+              <Badge tone="warning">Chờ nhận tiền</Badge>
+              <span>
+                Khách chọn thanh toán <strong>Chuyển khoản</strong>
+                {order.payment?.reference
+                  ? ` — Mã tham chiếu: ${order.payment.reference}`
+                  : ""}
+                . Hãy kiểm tra tài khoản trước khi xác nhận đã thanh toán.
+              </span>
+            </div>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={busy}
+              loading={markPaidMutation.isPending}
+              onClick={() => markPaidMutation.mutate()}
+            >
+              Đánh dấu đã thanh toán
+            </Button>
+          </div>
+        )}
 
         {!cancelled && hasAnyFulfilled && (
           <p className="text-[length:calc(var(--font-base)*0.857)] text-[var(--color-muted)]">

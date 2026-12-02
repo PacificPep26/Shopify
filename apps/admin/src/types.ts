@@ -115,7 +115,14 @@ export interface OrderItem {
 export interface OrderCustomer {
   name?: string;
   email?: string;
+  phone?: string;
   address?: string;
+  province?: string;
+}
+
+export interface OrderPayment {
+  method?: "cod" | "bank_transfer" | string;
+  reference?: string;
 }
 
 export type FinancialStatus =
@@ -197,6 +204,7 @@ export interface Order {
   note?: string;
   tags?: string[];
   customer?: OrderCustomer;
+  payment?: OrderPayment;
   fulfillments?: OrderFulfillment[];
   refunds?: OrderRefund[];
   events?: OrderEvent[];
@@ -227,12 +235,108 @@ export interface OrderPatchPayload {
   customer?: Partial<OrderCustomer>;
 }
 
+export interface ShippingZone {
+  name: string;
+  provinces: string[];
+  flatRate: number;
+  perKg: number;
+  includedKg: number;
+  freeOver: number | null;
+}
+
+export interface StorePaymentsSettings {
+  cod: {
+    enabled: boolean;
+  };
+  bankTransfer: {
+    enabled: boolean;
+    bankCode: string;
+    accountNumber: string;
+    accountName: string;
+    note: string;
+  };
+}
+
 export interface StoreSettings {
   taxRate: number;
   taxesIncluded: boolean;
   shipping: {
     flatRate: number;
+    perKg?: number;
+    includedKg?: number;
     freeOver: number | null;
+    zones?: ShippingZone[];
+  };
+  payments?: StorePaymentsSettings;
+}
+
+export interface StorePasswordStatus {
+  enabled: boolean;
+}
+
+export interface UpdateStorePasswordPayload {
+  enabled: boolean;
+  password?: string;
+}
+
+export interface ContentPage {
+  _id: string;
+  storeId?: string;
+  title: string;
+  handle: string;
+  body: string;
+  published: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ContentPagePayload {
+  title: string;
+  handle: string;
+  body: string;
+  published: boolean;
+}
+
+export interface MenuItem {
+  label: string;
+  url: string;
+}
+
+export interface StoreMenus {
+  header: MenuItem[];
+  footer: MenuItem[];
+}
+
+export interface AnalyticsDayPoint {
+  date: string;
+  orders: number;
+  revenue: number;
+}
+
+export interface AnalyticsTopProduct {
+  productId: string;
+  title: string;
+  qty: number;
+  revenue: number;
+}
+
+export interface AnalyticsResponse {
+  days: number;
+  totals: {
+    orders: number;
+    cancelled: number;
+    revenue: number;
+    collected: number;
+    refunded: number;
+    averageOrder: number;
+  };
+  byDay: AnalyticsDayPoint[];
+  topProducts: AnalyticsTopProduct[];
+  abandonedCheckouts: {
+    total: number;
+    recovered: number;
+    open: number;
+    recoveryRate: number;
   };
 }
 

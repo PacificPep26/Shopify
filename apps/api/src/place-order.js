@@ -1,6 +1,7 @@
 import { Store, Product, Customer, Order, Discount, Subscription } from './models.js';
 import { PLANS } from './plans.js';
 import { notify } from './mail.js';
+import { computeTotals, paymentInstructions } from './pricing.js';
 
 // Tính giảm giá trên tạm tính (trước thuế). Trả {amount} hoặc {error}.
 export function applyDiscount(d, subtotal) {
@@ -13,13 +14,18 @@ export function applyDiscount(d, subtotal) {
 
 // Tạo đơn thật từ giỏ: giá và kho lấy từ DB, trừ kho nguyên tử, áp mã, tính ship/thuế. Trả {status, body}.
 // lineOverrides (chỉ dùng cho đơn nháp của chủ shop): { [index]: price } cho phép đặt giá riêng.
-export async function placeOrder(store, { items = [], customer = {}, discountCode, source = 'storefront', checkoutToken, priceOverrides = {} }) {
+export async function placeOrder(store, { items = [], customer = {}, discountCode, source = 'storefront', checkoutToken, priceOverrides = {}, paymentMethod }) {
   if (!items.length || items.length > 50) return { status: 400, body: { error: 'giỏ hàng không hợp lệ' } };
   if (customer.email && !/^\S+@\S+\.\S+$/.test(customer.email)) return { status: 400, body: { error: 'email không hợp lệ' } };
+  if (customer.phone && !/^[0-9+\s().-]{8,20}$/.test(customer.phone)) return { status: 400, body: { error: 'số điện thoại không hợp lệ' } };
+  const enabled = [store.settings?.payments?.cod?.enabled !== false && 'cod', store.settings?.payments?.bankTransfer?.enabled && 'bank_transfer'].filter(Boolean);
+  const method = paymentMethod || (source === 'draft' ? 'cod' : enabled[0] || 'cod');
+  if (source !== 'draft' && !enabled.includes(method)) return { status: 400, body: { error: 'phương thức thanh toán không được hỗ trợ' } };
   const taken = []; // dòng đã trừ kho, để hoàn lại nếu bước sau thất bại
   const rollback = () => Promise.all(taken.map((t) => Product.updateOne({ _id: t.productId, 'variants._id': t.variantId }, { $inc: { 'variants.$.inventoryQty': t.qty } })));
   const fail = async (status, error) => { await rollback(); return { status, body: { error } }; };
   const lines = [];
+  let weightKg = 0;
   for (const [idx, it] of items.entries()) {
     const qty = Math.max(1, Math.min(99, Math.floor(Number(it.qty)) || 1));
     const p = await Product.findOne({ _id: it.productId, storeId: store._id, status: 'active' });
@@ -34,6 +40,7 @@ export async function placeOrder(store, { items = [], customer = {}, discountCod
       taken.push({ productId: p._id, variantId: v._id, qty });
     }
     const price = priceOverrides[idx] != null && priceOverrides[idx] >= 0 ? Number(priceOverrides[idx]) : v ? v.price : p.price;
+    weightKg += (v?.weight || 0) * qty;
     lines.push({ productId: p._id, variantId: v?._id, variantTitle: v?.title, title: p.title, price, qty });
   }
   const subtotal = lines.reduce((a, l) => a + l.price * l.qty, 0);
@@ -48,14 +55,14 @@ export async function placeOrder(store, { items = [], customer = {}, discountCod
   }
   if (customer.email) await Customer.updateOne({ storeId: store._id, email: customer.email }, { name: customer.name }, { upsert: true });
   const { nextOrderNumber } = await Store.findByIdAndUpdate(store._id, { $inc: { nextOrderNumber: 1 } });
-  const { taxRate = 0, taxesIncluded = false, shipping = {} } = store.settings || {};
-  const base = subtotal - discountTotal;
-  const shippingTotal = shipping.freeOver != null && base >= shipping.freeOver ? 0 : shipping.flatRate || 0;
-  const taxTotal = Math.round(taxesIncluded ? base - base / (1 + taxRate) : base * taxRate); // giá đã gồm thuế thì chỉ tách ra, không cộng thêm
-  const total = base + shippingTotal + (taxesIncluded ? 0 : taxTotal);
+  const t = computeTotals(store.settings, { subtotal, discountTotal, weightKg, province: customer.province });
+  if (t.error) return fail(400, t.error);
+  const { shippingTotal, taxTotal, total } = t;
   const sub = await Subscription.findOne({ orgId: store.orgId }); // ghi nhận phí nền tảng theo gói (chưa thu, thu khi có Stripe Connect)
   const platformFee = Math.round(total * (PLANS[sub?.planKey]?.transactionFeePct || 0));
-  const order = await Order.create({ storeId: store._id, platformFee, number: nextOrderNumber, items: lines, subtotal, discountCode: code, discountTotal, shippingTotal, taxTotal, total, customer, events: [{ type: 'created', message: source === 'draft' ? 'Tạo từ đơn nháp' : 'Khách đặt hàng' }] });
+  const order = await Order.create({ storeId: store._id, platformFee, number: nextOrderNumber, items: lines, subtotal, discountCode: code, discountTotal, shippingTotal, taxTotal, total, customer, payment: { method }, events: [{ type: 'created', message: source === 'draft' ? 'Tạo từ đơn nháp' : `Khách đặt hàng (${method === 'bank_transfer' ? 'chuyển khoản' : 'COD'})` }] });
+  if (method === 'bank_transfer') { order.payment.reference = `DH${order.number}`; await order.save(); }
   notify('order_confirmation', { store, order });
-  return { status: 201, body: order };
+  const instructions = paymentInstructions(store.settings, order);
+  return { status: 201, body: instructions ? { ...order.toJSON(), paymentInstructions: instructions } : order };
 }

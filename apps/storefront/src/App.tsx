@@ -5,6 +5,7 @@ import { CartPage } from "./pages/CartPage";
 import { CheckoutPage } from "./pages/CheckoutPage";
 import { CollectionDetailPage } from "./pages/CollectionDetailPage";
 import { CollectionsPage } from "./pages/CollectionsPage";
+import { ContentPage } from "./pages/ContentPage";
 import { HomePage } from "./pages/HomePage";
 import { ProductDetailPage } from "./pages/ProductDetailPage";
 import { SearchPage } from "./pages/SearchPage";
@@ -32,6 +33,7 @@ export function App() {
             <Route path="collections/:id" element={<CollectionDetailPage />} />
             <Route path="products/:id" element={<ProductDetailPage />} />
             <Route path="search" element={<SearchPage />} />
+            <Route path="pages/:handle" element={<ContentPage />} />
             <Route path="track" element={<TrackOrderPage />} />
             <Route path="cart" element={<CartPage />} />
             <Route path="checkout" element={<CheckoutPage />} />

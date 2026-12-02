@@ -11,6 +11,8 @@ import { applyDiscount, placeOrder } from './place-order.js';
 import { mountExtras, markRecovered } from './extras.js';
 import { rateLimit } from './limit.js';
 import { mountAi } from './ai.js';
+import { mountContent, mountUnlock, mountAnalytics, isUnlocked } from './content.js';
+import { validateSettings, publicSettings, computeTotals } from './pricing.js';
 import { mountUploads } from './uploads.js';
 import { setMailer } from './mail.js';
 
@@ -81,10 +83,10 @@ export function createApp({ ai, mailer, log = false } = {}) {
   mountOrders(api, auth, wrap);
   api.get('/settings', auth, wrap(async (q, s) => s.json((await Store.findById(q.storeId)).settings)));
   api.put('/settings', auth, wrap(async (q, s) => {
-    const { taxRate, taxesIncluded, shipping = {} } = q.body;
-    const bad = !(taxRate >= 0 && taxRate <= 1) || !(shipping.flatRate >= 0) || (shipping.freeOver != null && !(shipping.freeOver >= 0));
-    if (bad) return s.status(400).json({ error: 'cài đặt không hợp lệ' });
-    s.json((await Store.findByIdAndUpdate(q.storeId, { settings: { taxRate, taxesIncluded: !!taxesIncluded, shipping: { flatRate: shipping.flatRate, freeOver: shipping.freeOver ?? null } } }, { new: true })).settings);
+    const cur = (await Store.findById(q.storeId)).settings || {};
+    const r = validateSettings(q.body, cur);
+    if (r.error) return s.status(400).json({ error: r.error });
+    s.json((await Store.findByIdAndUpdate(q.storeId, { settings: r.settings }, { new: true })).settings);
   }));
   api.get('/theme', auth, wrap(async (q, s) => s.json((await Store.findById(q.storeId)).theme)));
   api.put('/theme', auth, wrap(async (q, s) => s.json((await Store.findByIdAndUpdate(q.storeId, { theme: q.body }, { new: true })).theme)));
@@ -94,9 +96,15 @@ export function createApp({ ai, mailer, log = false } = {}) {
   shop.use((q, s, n) => (q.method === 'POST' ? writeLimit(q, s, n) : n())); // chống spam đơn/giỏ
   shop.use(wrap(async (q, s, n) => { const st = await Store.findOne({ slug: q.params.slug }); if (!st) return s.sendStatus(404); q.store = st;
     if (q.method === 'POST' && !isActive(await Subscription.findOne({ orgId: st.orgId }))) return s.status(402).json({ error: 'cửa hàng tạm ngưng nhận đơn' });
+    // Cửa hàng khóa mật khẩu: chỉ cho xem thông tin chung và mở khóa, mọi thứ khác cần token.
+    if (!isUnlocked(SECRET, st, q) && !(q.method === 'GET' && q.path === '/') && q.path !== '/unlock') return s.status(401).json({ error: 'cửa hàng yêu cầu mật khẩu', passwordProtected: true });
     n();
   }));
-  shop.get('/', (q, s) => s.json({ name: q.store.name, slug: q.store.slug, theme: q.store.theme }));
+  shop.get('/', (q, s) => {
+    const base = { name: q.store.name, slug: q.store.slug, theme: q.store.theme };
+    if (!isUnlocked(SECRET, q.store, q)) return s.json({ ...base, passwordProtected: true });
+    s.json({ ...base, menus: q.store.menus, settings: publicSettings(q.store.settings), passwordProtected: false });
+  });
   shop.get('/products', wrap(async (q, s) => s.json(await Product.find({ storeId: q.store._id, status: 'active' }))));
   shop.get('/collections', wrap(async (q, s) => s.json(await Collection.find({ storeId: q.store._id }))));
   shop.post('/discounts/validate', wrap(async (q, s) => {
@@ -104,12 +112,36 @@ export function createApp({ ai, mailer, log = false } = {}) {
     const r = applyDiscount(d, Number(q.body.subtotal) || 0);
     r.error ? s.status(400).json(r) : s.json(r);
   }));
+  // Báo giá cho giỏ hàng: phí ship, thuế, tổng. Không trừ kho, không dùng mã. Khớp đúng cách tính của đặt hàng.
+  shop.post('/quote', wrap(async (q, s) => {
+    const { items = [], province, discountCode } = q.body;
+    if (!Array.isArray(items) || !items.length || items.length > 50) return s.status(400).json({ error: 'giỏ hàng không hợp lệ' });
+    let subtotal = 0, weightKg = 0;
+    for (const it of items) {
+      const qty = Math.max(1, Math.min(99, Math.floor(Number(it.qty)) || 1));
+      const p = await Product.findOne({ _id: it.productId, storeId: q.store._id, status: 'active' });
+      const v = p?.variants.length ? p.variants.id(it.variantId) : null;
+      if (!p || (p.variants.length && !v)) return s.status(400).json({ error: 'sản phẩm không hợp lệ' });
+      subtotal += (v ? v.price : p.price) * qty; weightKg += (v?.weight || 0) * qty;
+    }
+    let discountTotal = 0;
+    if (discountCode) {
+      const r = applyDiscount(await Discount.findOne({ storeId: q.store._id, code: String(discountCode).toUpperCase() }), subtotal);
+      if (r.error) return s.status(400).json(r);
+      discountTotal = r.amount;
+    }
+    const t = computeTotals(q.store.settings, { subtotal, discountTotal, weightKg, province });
+    t.error ? s.status(400).json({ error: t.error }) : s.json({ subtotal, discountTotal, ...t });
+  }));
   shop.post('/orders', wrap(async (q, s) => {
     const r = await placeOrder(q.store, { ...q.body, source: 'storefront' });
     if (r.status === 201) await markRecovered(q.store._id, q.body.checkoutToken, r.body._id);
     s.status(r.status).json(r.body);
   }));
   mountExtras(api, shop, auth, wrap);
+  mountContent(api, shop, auth, wrap, SECRET);
+  mountUnlock(shop, wrap, SECRET);
+  mountAnalytics(api, auth, wrap);
   api.use('/shop/:slug', shop);
 
   app.use('/api', api);

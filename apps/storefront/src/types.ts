@@ -11,10 +11,42 @@ export interface StoreTheme {
   hero?: StoreThemeHero;
 }
 
+export interface MenuItem {
+  label: string;
+  url: string;
+}
+
+export interface StoreMenus {
+  header?: MenuItem[];
+  footer?: MenuItem[];
+}
+
+export interface PublicShippingZone {
+  name: string;
+  provinces: string[];
+  freeOver: number | null;
+}
+
+export interface PublicStoreSettings {
+  taxRate: number;
+  taxesIncluded: boolean;
+  payments: {
+    cod: boolean;
+    bankTransfer: boolean;
+  };
+  shipping: {
+    freeOver: number | null;
+    zones: PublicShippingZone[];
+  };
+}
+
 export interface StoreInfo {
   name: string;
   slug: string;
   theme?: StoreTheme;
+  passwordProtected?: boolean;
+  menus?: StoreMenus;
+  settings?: PublicStoreSettings;
 }
 
 export interface Collection {
@@ -30,6 +62,7 @@ export interface ProductVariant {
   sku?: string;
   price: number;
   inventoryQty: number | null;
+  weight?: number;
 }
 
 export interface ProductSeo {
@@ -74,9 +107,29 @@ export interface DiscountValidationResult {
   amount: number;
 }
 
+export type PaymentMethod = "cod" | "bank_transfer";
+
+export interface OrderPayment {
+  method: PaymentMethod;
+  reference?: string;
+}
+
+export interface PaymentInstructions {
+  method: "bank_transfer";
+  bankCode: string;
+  accountNumber: string;
+  accountName: string;
+  amount: number;
+  reference: string;
+  note?: string;
+  qrUrl: string;
+}
+
 export interface OrderCustomer {
   name: string;
   email: string;
+  phone?: string;
+  province?: string;
   address?: string;
 }
 
@@ -106,6 +159,8 @@ export interface Order {
   fulfillmentStatus?: string;
   cancelledAt?: string | null;
   customer: OrderCustomer;
+  payment?: OrderPayment;
+  paymentInstructions?: PaymentInstructions;
 }
 
 export interface OrderLookupPayload {
@@ -141,5 +196,68 @@ export interface OrderLookupResult {
   taxTotal: number;
   taxesIncluded?: boolean;
   total: number;
+  payment?: OrderPayment;
+  paymentInstructions?: PaymentInstructions;
   shipments: OrderShipment[];
+}
+
+export interface QuoteItemInput {
+  productId: string;
+  variantId?: string;
+  qty: number;
+}
+
+export interface QuotePayload {
+  items: QuoteItemInput[];
+  province: string;
+  discountCode?: string;
+}
+
+export interface QuoteResult {
+  subtotal: number;
+  discountTotal: number;
+  shippingTotal: number;
+  taxTotal: number;
+  total: number;
+  zone?: string | null;
+}
+
+export interface CheckoutSavePayload {
+  token?: string;
+  email: string;
+  items: QuoteItemInput[];
+  customer: {
+    name?: string;
+    email: string;
+    phone?: string;
+    province?: string;
+    address?: string;
+  };
+}
+
+export interface CheckoutSaveResult {
+  token: string;
+}
+
+export interface CheckoutRestoreResult {
+  items: QuoteItemInput[];
+  customer?: {
+    name?: string;
+    email?: string;
+    phone?: string;
+    province?: string;
+    address?: string;
+  };
+}
+
+export interface ContentPageData {
+  title: string;
+  handle: string;
+  body: string;
+  updatedAt?: string;
+}
+
+export interface UnlockResult {
+  token: string | null;
+  passwordProtected?: boolean;
 }

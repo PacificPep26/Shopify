@@ -20,6 +20,7 @@ import { AbandonedCheckoutsPage } from "./pages/AbandonedCheckoutsPage";
 import { AcceptInvitePage } from "./pages/AcceptInvitePage";
 import { AccountPage } from "./pages/AccountPage";
 import { AiStorePage } from "./pages/AiStorePage";
+import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { BillingPage } from "./pages/BillingPage";
 import { CollectionFormPage } from "./pages/CollectionFormPage";
 import { CollectionsPage } from "./pages/CollectionsPage";
@@ -33,8 +34,11 @@ import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { InventoryPage } from "./pages/InventoryPage";
 import { LoginPage } from "./pages/LoginPage";
+import { MenusPage } from "./pages/MenusPage";
 import { OrderDetailPage } from "./pages/OrderDetailPage";
 import { OrdersPage } from "./pages/OrdersPage";
+import { PageFormPage } from "./pages/PageFormPage";
+import { PagesPage } from "./pages/PagesPage";
 import { ProductFormPage } from "./pages/ProductFormPage";
 import { ProductsPage } from "./pages/ProductsPage";
 import { RegisterPage } from "./pages/RegisterPage";
@@ -161,6 +165,14 @@ export function App() {
                     </RequireAccess>
                   }
                 />
+                <Route
+                  path="/analytics"
+                  element={
+                    <RequireAccess rule="orders">
+                      <AnalyticsPage />
+                    </RequireAccess>
+                  }
+                />
 
                 <Route
                   path="/products"
@@ -258,6 +270,38 @@ export function App() {
                   element={
                     <RequireAccess rule="theme">
                       <ThemePage />
+                    </RequireAccess>
+                  }
+                />
+                <Route
+                  path="/pages"
+                  element={
+                    <RequireAccess rule="theme">
+                      <PagesPage />
+                    </RequireAccess>
+                  }
+                />
+                <Route
+                  path="/pages/new"
+                  element={
+                    <RequireAccess rule="theme">
+                      <PageFormPage />
+                    </RequireAccess>
+                  }
+                />
+                <Route
+                  path="/pages/:id"
+                  element={
+                    <RequireAccess rule="theme">
+                      <PageFormPage />
+                    </RequireAccess>
+                  }
+                />
+                <Route
+                  path="/menus"
+                  element={
+                    <RequireAccess rule="theme">
+                      <MenusPage />
                     </RequireAccess>
                   }
                 />

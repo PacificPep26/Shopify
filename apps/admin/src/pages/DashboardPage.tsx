@@ -2,6 +2,7 @@ import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Badge, Button, Card, EmptyState, Table, type TableColumn } from "@shoptify/ui";
 import { ErrorAlert, isForbiddenError } from "../components/ErrorAlert";
+import { RevenueChart } from "../components/RevenueChart";
 import { api } from "../lib/api";
 import {
   formatOrderCode,
@@ -23,6 +24,12 @@ export function DashboardPage() {
   const ordersQuery = useQuery({
     queryKey: ["orders"],
     queryFn: api.getOrders,
+    enabled: canViewOrders,
+  });
+
+  const analyticsQuery = useQuery({
+    queryKey: ["analytics", 30],
+    queryFn: () => api.getAnalytics(30),
     enabled: canViewOrders,
   });
 
@@ -75,13 +82,29 @@ export function DashboardPage() {
                 </Button>
               )}
               {hasAccess("theme") && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => navigate("/theme")}
-                >
-                  Giao diện
-                </Button>
+                <>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => navigate("/theme")}
+                  >
+                    Giao diện
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => navigate("/pages")}
+                  >
+                    Trang nội dung
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => navigate("/menus")}
+                  >
+                    Menu
+                  </Button>
+                </>
               )}
               {hasAccess("settings") && (
                 <Button
@@ -224,6 +247,8 @@ export function DashboardPage() {
     },
   ];
 
+  const analytics = analyticsQuery.data;
+
   return (
     <div className="flex flex-col gap-[var(--space-6)]">
       <div className="grid grid-cols-1 gap-[var(--space-4)] sm:grid-cols-2 lg:grid-cols-3">
@@ -286,6 +311,111 @@ export function DashboardPage() {
           </div>
         </Card>
       </div>
+
+      <Card
+        title="Tóm tắt 30 ngày qua"
+        subtitle="Số liệu doanh thu, đơn hàng, sản phẩm bán chạy và giỏ bỏ dở"
+        padding="md"
+        actions={
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => navigate("/analytics")}
+          >
+            Xem phân tích chi tiết
+          </Button>
+        }
+      >
+        {analyticsQuery.isPending ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="h-44 animate-pulse motion-reduce:animate-none rounded-[var(--radius-sm)] bg-[var(--color-bg)]"
+          >
+            <span className="sr-only">Đang tải tóm tắt 30 ngày...</span>
+          </div>
+        ) : analyticsQuery.isError ? (
+          <ErrorAlert
+            error={analyticsQuery.error}
+            onRetry={() => analyticsQuery.refetch()}
+          />
+        ) : analytics ? (
+          <div className="flex flex-col gap-[var(--space-4)]">
+            <div className="grid grid-cols-1 gap-[var(--space-3)] sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg)] p-[var(--space-3)]">
+                <div className="text-[length:calc(var(--font-base)*0.857)] text-[var(--color-muted)]">
+                  Doanh thu 30 ngày
+                </div>
+                <div className="mt-[var(--space-1)] whitespace-nowrap font-semibold text-[length:var(--font-title)] text-[var(--color-text)]">
+                  {formatVnd(analytics.totals.revenue)}
+                </div>
+              </div>
+              <div className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg)] p-[var(--space-3)]">
+                <div className="text-[length:calc(var(--font-base)*0.857)] text-[var(--color-muted)]">
+                  Đơn hợp lệ / Giá trị TB
+                </div>
+                <div className="mt-[var(--space-1)] font-semibold text-[length:var(--font-title)] text-[var(--color-text)]">
+                  {analytics.totals.orders} đơn
+                </div>
+                <div className="text-[length:calc(var(--font-base)*0.857)] text-[var(--color-muted)]">
+                  TB: {formatVnd(analytics.totals.averageOrder)}
+                </div>
+              </div>
+              <div className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg)] p-[var(--space-3)]">
+                <div className="text-[length:calc(var(--font-base)*0.857)] text-[var(--color-muted)]">
+                  Đã thu / Hoàn tiền
+                </div>
+                <div className="mt-[var(--space-1)] whitespace-nowrap font-semibold text-[length:var(--font-title)] text-[var(--color-success)]">
+                  {formatVnd(analytics.totals.collected)}
+                </div>
+                <div className="text-[length:calc(var(--font-base)*0.857)] text-[var(--color-muted)]">
+                  Hoàn: {formatVnd(analytics.totals.refunded)}
+                </div>
+              </div>
+              <div className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg)] p-[var(--space-3)]">
+                <div className="text-[length:calc(var(--font-base)*0.857)] text-[var(--color-muted)]">
+                  Giỏ bỏ dở & Khôi phục
+                </div>
+                <div className="mt-[var(--space-1)] font-semibold text-[length:var(--font-title)] text-[var(--color-text)]">
+                  {analytics.abandonedCheckouts.recoveryRate}%
+                </div>
+                <div className="text-[length:calc(var(--font-base)*0.857)] text-[var(--color-muted)]">
+                  {analytics.abandonedCheckouts.recovered}/
+                  {analytics.abandonedCheckouts.total} giỏ
+                </div>
+              </div>
+            </div>
+
+            <RevenueChart days={30} byDay={analytics.byDay} compact />
+
+            {analytics.topProducts.length > 0 && (
+              <div className="flex flex-col gap-[var(--space-2)] border-t border-[var(--color-border)] pt-[var(--space-3)]">
+                <h3 className="font-semibold text-[length:var(--font-base)] text-[var(--color-text)]">
+                  Sản phẩm bán chạy (30 ngày)
+                </h3>
+                <ul className="divide-y divide-[var(--color-border)] rounded-[var(--radius-sm)] border border-[var(--color-border)]">
+                  {analytics.topProducts.slice(0, 5).map((item, idx) => (
+                    <li
+                      key={item.productId || `${item.title}-${idx}`}
+                      className="flex flex-wrap items-center justify-between gap-[var(--space-2)] px-[var(--space-3)] py-[var(--space-2)] text-[length:var(--font-base)]"
+                    >
+                      <span className="min-w-0 flex-1 break-words font-medium text-[var(--color-text)]">
+                        {item.title}
+                      </span>
+                      <span className="shrink-0 text-[var(--color-muted)]">
+                        {item.qty} sp
+                      </span>
+                      <span className="shrink-0 whitespace-nowrap font-semibold text-[var(--color-text)]">
+                        {formatVnd(item.revenue)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        ) : null}
+      </Card>
 
       <Card
         title="Đơn hàng gần đây"

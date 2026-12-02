@@ -1,19 +1,56 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
-import { Badge, Button, Card, EmptyState, Input } from "@shoptify/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  Select,
+  VN_PROVINCES,
+  cn,
+} from "@shoptify/ui";
+import { BankTransferCard } from "../components/BankTransferCard";
 import { OrderSummaryTotals } from "../components/OrderSummaryTotals";
-import { ApiError } from "../lib/api";
+import { ApiError, saveAbandonedCheckout } from "../lib/api";
 import { getCartLineKey, useCart } from "../lib/cart";
 import { formatVnd } from "../lib/format";
-import { useCreateOrderMutation } from "../lib/queries";
+import { useCreateOrderMutation, useQuoteQuery } from "../lib/queries";
 import { usePageSeo } from "../lib/seo";
-import type { Order } from "../types";
+import {
+  clearCheckoutToken,
+  clearStoredCustomerDraft,
+  getCheckoutToken,
+  getStoredCustomerDraft,
+  getStoredProvince,
+  setCheckoutToken,
+  setStoredProvince,
+} from "../lib/storage";
+import type { Order, PaymentMethod } from "../types";
 import { useStore } from "./StoreLayout";
 
 interface FormErrors {
   name?: string;
   email?: string;
+  phone?: string;
+  province?: string;
   address?: string;
+}
+
+const PROVINCE_OPTIONS = VN_PROVINCES.map((province) => ({
+  label: province,
+  value: province,
+}));
+
+function isValidEmail(email: string): boolean {
+  return /^\S+@\S+\.\S+$/.test(email.trim());
+}
+
+function isValidPhone(phone: string): boolean {
+  const trimmed = phone.trim();
+  if (!/^[0-9+\s().-]{8,20}$/.test(trimmed)) return false;
+  const digits = trimmed.replace(/\D/g, "");
+  return digits.length >= 8 && digits.length <= 20;
 }
 
 export function CheckoutPage() {
@@ -22,12 +59,132 @@ export function CheckoutPage() {
   const { items, discount, total, clearCart } = useCart();
   const orderMutation = useCreateOrderMutation(store.slug);
 
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [address, setAddress] = useState("");
+  const [name, setName] = useState(
+    () => getStoredCustomerDraft(store.slug)?.name ?? ""
+  );
+  const [email, setEmail] = useState(
+    () => getStoredCustomerDraft(store.slug)?.email ?? ""
+  );
+  const [phone, setPhone] = useState(
+    () => getStoredCustomerDraft(store.slug)?.phone ?? ""
+  );
+  const [province, setProvince] = useState(
+    () =>
+      getStoredProvince(store.slug) ||
+      getStoredCustomerDraft(store.slug)?.province ||
+      ""
+  );
+  const [address, setAddress] = useState(
+    () => getStoredCustomerDraft(store.slug)?.address ?? ""
+  );
+
+  const enabledPaymentMethods = useMemo(() => {
+    const payments = store.settings?.payments ?? {
+      cod: true,
+      bankTransfer: false,
+    };
+    const list: { value: PaymentMethod; label: string; description: string }[] =
+      [];
+    if (payments.cod !== false) {
+      list.push({
+        value: "cod",
+        label: "Thanh toán khi nhận hàng (COD)",
+        description: "Trả tiền mặt trực tiếp khi nhận hàng.",
+      });
+    }
+    if (payments.bankTransfer) {
+      list.push({
+        value: "bank_transfer",
+        label: "Chuyển khoản ngân hàng",
+        description:
+          "Chuyển khoản theo mã VietQR hoặc thông tin tài khoản sau khi đặt hàng.",
+      });
+    }
+    return list;
+  }, [store.settings?.payments]);
+
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
+    () => enabledPaymentMethods[0]?.value ?? "cod"
+  );
   const [errors, setErrors] = useState<FormErrors>({});
   const [completedOrder, setCompletedOrder] = useState<Order | null>(null);
-  const [submittedAddress, setSubmittedAddress] = useState("");
+  const [submittedCustomer, setSubmittedCustomer] = useState<{
+    address: string;
+    phone: string;
+    province: string;
+  }>({ address: "", phone: "", province: "" });
+
+  useEffect(() => {
+    if (
+      enabledPaymentMethods.length > 0 &&
+      !enabledPaymentMethods.some((m) => m.value === paymentMethod)
+    ) {
+      setPaymentMethod(enabledPaymentMethods[0].value);
+    }
+  }, [enabledPaymentMethods, paymentMethod]);
+
+  const quoteItems = useMemo(
+    () =>
+      items.map((item) => ({
+        productId: item.productId,
+        ...(item.variantId ? { variantId: item.variantId } : {}),
+        qty: item.qty,
+      })),
+    [items]
+  );
+
+  const quoteQuery = useQuoteQuery(
+    store.slug,
+    {
+      items: quoteItems,
+      province,
+      ...(discount?.code ? { discountCode: discount.code } : {}),
+    },
+    Boolean(province) && items.length > 0 && !completedOrder
+  );
+
+  // Debounce 1.5s saving abandoned checkout once email is valid.
+  useEffect(() => {
+    if (completedOrder || items.length === 0) return;
+    const trimmedEmail = email.trim();
+    if (!isValidEmail(trimmedEmail)) return;
+
+    const timer = window.setTimeout(() => {
+      const existingToken = getCheckoutToken(store.slug);
+      saveAbandonedCheckout(store.slug, {
+        ...(existingToken ? { token: existingToken } : {}),
+        email: trimmedEmail,
+        items: quoteItems,
+        customer: {
+          name: name.trim() || undefined,
+          email: trimmedEmail,
+          phone: phone.trim() || undefined,
+          province: province || undefined,
+          address: address.trim() || undefined,
+        },
+      })
+        .then((res) => {
+          if (res?.token) {
+            setCheckoutToken(store.slug, res.token);
+          }
+        })
+        .catch(() => {
+          // Fail silently per spec
+        });
+    }, 1500);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    store.slug,
+    email,
+    name,
+    phone,
+    province,
+    address,
+    quoteItems,
+    items.length,
+    completedOrder,
+  ]);
 
   usePageSeo({
     title: completedOrder
@@ -55,10 +212,17 @@ export function CheckoutPage() {
     const orderTaxTotal = completedOrder.taxTotal ?? 0;
     const isTaxIncluded =
       completedOrder.taxesIncluded ??
+      store.settings?.taxesIncluded ??
       (orderTaxTotal > 0 &&
         completedOrder.total ===
           orderSubtotal - orderDiscountTotal + orderShippingTotal);
-    const orderAddress = completedOrder.customer?.address || submittedAddress;
+    const orderAddress =
+      completedOrder.customer?.address || submittedCustomer.address;
+    const orderPhone =
+      completedOrder.customer?.phone || submittedCustomer.phone;
+    const orderProvince =
+      completedOrder.customer?.province || submittedCustomer.province;
+    const isBankTransfer = Boolean(completedOrder.paymentInstructions);
 
     return (
       <div className="mx-auto w-full max-w-2xl px-[var(--space-4)] py-[var(--space-8)] sm:px-[var(--space-6)]">
@@ -104,6 +268,26 @@ export function CheckoutPage() {
                     {completedOrder.customer?.email || email}
                   </span>
                 </div>
+                {orderPhone && (
+                  <div className="min-w-0 break-words">
+                    <span className="text-[var(--color-muted)]">
+                      Số điện thoại:{" "}
+                    </span>
+                    <span className="font-medium text-[var(--color-text)]">
+                      {orderPhone}
+                    </span>
+                  </div>
+                )}
+                {orderProvince && (
+                  <div className="min-w-0 break-words">
+                    <span className="text-[var(--color-muted)]">
+                      Tỉnh/Thành phố:{" "}
+                    </span>
+                    <span className="font-medium text-[var(--color-text)]">
+                      {orderProvince}
+                    </span>
+                  </div>
+                )}
                 {orderAddress && (
                   <div className="min-w-0 break-words sm:col-span-2">
                     <span className="text-[var(--color-muted)]">Địa chỉ: </span>
@@ -112,8 +296,24 @@ export function CheckoutPage() {
                     </span>
                   </div>
                 )}
+                <div className="min-w-0 break-words sm:col-span-2">
+                  <span className="text-[var(--color-muted)]">
+                    Phương thức thanh toán:{" "}
+                  </span>
+                  <span className="font-medium text-[var(--color-text)]">
+                    {isBankTransfer
+                      ? "Chuyển khoản ngân hàng"
+                      : "Thanh toán khi nhận hàng"}
+                  </span>
+                </div>
               </div>
             </div>
+
+            {completedOrder.paymentInstructions && (
+              <BankTransferCard
+                instructions={completedOrder.paymentInstructions}
+              />
+            )}
 
             <div className="flex flex-col gap-[var(--space-2)] border-t border-[var(--color-border)] pt-[var(--space-4)]">
               <h2 className="font-semibold text-[length:var(--font-base)] text-[var(--color-text)]">
@@ -245,6 +445,11 @@ export function CheckoutPage() {
     );
   }
 
+  const quoteErrorMessage =
+    province && quoteQuery.isError && quoteQuery.error instanceof Error
+      ? quoteQuery.error.message
+      : null;
+
   const validate = (): FormErrors => {
     const next: FormErrors = {};
     if (!name.trim()) {
@@ -252,8 +457,16 @@ export function CheckoutPage() {
     }
     if (!email.trim()) {
       next.email = "Vui lòng nhập email.";
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    } else if (!isValidEmail(email)) {
       next.email = "Email không hợp lệ.";
+    }
+    if (!phone.trim()) {
+      next.phone = "Vui lòng nhập số điện thoại.";
+    } else if (!isValidPhone(phone)) {
+      next.phone = "Số điện thoại phải gồm 8–20 chữ số.";
+    }
+    if (!province) {
+      next.province = "Vui lòng chọn tỉnh/thành phố.";
     }
     if (!address.trim()) {
       next.address = "Vui lòng nhập địa chỉ giao hàng.";
@@ -266,25 +479,35 @@ export function CheckoutPage() {
     const validationErrors = validate();
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
+    if (quoteErrorMessage || quoteQuery.isFetching) return;
 
     const cleanAddress = address.trim();
+    const cleanPhone = phone.trim();
+    const checkoutToken = getCheckoutToken(store.slug);
+
     orderMutation.mutate(
       {
-        items: items.map((item) => ({
-          productId: item.productId,
-          ...(item.variantId ? { variantId: item.variantId } : {}),
-          qty: item.qty,
-        })),
+        items: quoteItems,
         customer: {
           name: name.trim(),
           email: email.trim(),
+          phone: cleanPhone,
+          province,
           address: cleanAddress,
         },
+        paymentMethod,
         ...(discount?.code ? { discountCode: discount.code } : {}),
+        ...(checkoutToken ? { checkoutToken } : {}),
       },
       {
         onSuccess: (order) => {
-          setSubmittedAddress(cleanAddress);
+          clearCheckoutToken(store.slug);
+          clearStoredCustomerDraft(store.slug);
+          setSubmittedCustomer({
+            address: cleanAddress,
+            phone: cleanPhone,
+            province,
+          });
           setCompletedOrder(order);
           clearCart();
         },
@@ -299,6 +522,12 @@ export function CheckoutPage() {
   const isStorePaused =
     orderMutation.error instanceof ApiError &&
     orderMutation.error.status === 402;
+
+  const payableTotal = quoteQuery.data ? quoteQuery.data.total : total;
+  const isSubmitDisabled =
+    Boolean(quoteErrorMessage) ||
+    (Boolean(province) && quoteQuery.isFetching) ||
+    enabledPaymentMethods.length === 0;
 
   return (
     <div className="mx-auto w-full max-w-6xl px-[var(--space-4)] py-[var(--space-6)] sm:px-[var(--space-6)]">
@@ -328,7 +557,7 @@ export function CheckoutPage() {
       </h1>
 
       <div className="grid grid-cols-1 gap-[var(--space-6)] lg:grid-cols-[1fr_380px]">
-        <Card title="Thông tin giao hàng">
+        <Card title="Thông tin giao hàng & thanh toán">
           <form
             onSubmit={handleSubmit}
             noValidate
@@ -349,18 +578,55 @@ export function CheckoutPage() {
               required
             />
 
-            <Input
-              label="Email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              placeholder="ban@domain.vn"
-              value={email}
-              error={errors.email}
+            <div className="grid grid-cols-1 gap-[var(--space-4)] sm:grid-cols-2">
+              <Input
+                label="Email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                placeholder="ban@domain.vn"
+                value={email}
+                error={errors.email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (errors.email)
+                    setErrors((prev) => ({ ...prev, email: undefined }));
+                }}
+                required
+              />
+
+              <Input
+                label="Số điện thoại"
+                name="phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                placeholder="0901234567"
+                value={phone}
+                error={errors.phone}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  if (errors.phone)
+                    setErrors((prev) => ({ ...prev, phone: undefined }));
+                }}
+                required
+              />
+            </div>
+
+            <Select
+              label="Tỉnh/Thành phố"
+              name="province"
+              placeholder="Chọn tỉnh/thành phố"
+              options={PROVINCE_OPTIONS}
+              value={province}
+              error={errors.province}
               onChange={(e) => {
-                setEmail(e.target.value);
-                if (errors.email)
-                  setErrors((prev) => ({ ...prev, email: undefined }));
+                const next = e.target.value;
+                setProvince(next);
+                setStoredProvince(store.slug, next);
+                if (errors.province) {
+                  setErrors((prev) => ({ ...prev, province: undefined }));
+                }
               }}
               required
             />
@@ -369,7 +635,7 @@ export function CheckoutPage() {
               label="Địa chỉ nhận hàng"
               name="address"
               autoComplete="street-address"
-              placeholder="Số nhà, tên đường, quận/huyện, tỉnh/thành phố"
+              placeholder="Số nhà, tên đường, phường/xã"
               value={address}
               error={errors.address}
               onChange={(e) => {
@@ -379,6 +645,56 @@ export function CheckoutPage() {
               }}
               required
             />
+
+            {enabledPaymentMethods.length > 0 && (
+              <fieldset className="flex flex-col gap-[var(--space-2)] pt-[var(--space-2)]">
+                <legend className="mb-[var(--space-1)] font-medium text-[length:var(--font-base)] text-[var(--color-text)]">
+                  Phương thức thanh toán
+                </legend>
+                <div className="flex flex-col gap-[var(--space-2)]">
+                  {enabledPaymentMethods.map((method) => {
+                    const selected = paymentMethod === method.value;
+                    return (
+                      <label
+                        key={method.value}
+                        className={cn(
+                          "flex min-h-11 cursor-pointer items-start gap-[var(--space-3)] rounded-[var(--radius-sm)] border p-[var(--space-3)] transition-colors motion-reduce:transition-none",
+                          selected
+                            ? "border-[var(--color-primary)] bg-[var(--color-bg)]"
+                            : "border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-bg)]"
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name="paymentMethod"
+                          value={method.value}
+                          checked={selected}
+                          onChange={() => setPaymentMethod(method.value)}
+                          className="mt-[var(--space-1)] h-4 w-4 shrink-0 accent-[var(--color-primary)]"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-medium text-[length:var(--font-base)] text-[var(--color-text)]">
+                            {method.label}
+                          </span>
+                          <span className="mt-[var(--space-1)] block text-[length:calc(var(--font-base)*0.857)] text-[var(--color-muted)]">
+                            {method.description}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            )}
+
+            {quoteErrorMessage && (
+              <div
+                role="alert"
+                className="rounded-[var(--radius-sm)] border border-[var(--color-danger)] bg-[color-mix(in_srgb,var(--color-danger)_10%,var(--color-surface))] p-[var(--space-3)] text-[length:var(--font-base)] text-[var(--color-danger)]"
+              >
+                {quoteErrorMessage}
+              </div>
+            )}
 
             {orderMutation.isError && (
               <div
@@ -420,10 +736,11 @@ export function CheckoutPage() {
               </Link>
               <Button
                 type="submit"
+                disabled={isSubmitDisabled}
                 loading={orderMutation.isPending}
                 className="w-full sm:w-auto"
               >
-                Đặt hàng ({formatVnd(total)})
+                Đặt hàng ({formatVnd(payableTotal)})
               </Button>
             </div>
           </form>
@@ -453,7 +770,20 @@ export function CheckoutPage() {
                 </div>
               ))}
 
-              <OrderSummaryTotals slug={store.slug} />
+              <OrderSummaryTotals
+                slug={store.slug}
+                quote={province ? (quoteQuery.data ?? null) : null}
+                quoteLoading={Boolean(province) && quoteQuery.isFetching}
+                quoteError={quoteErrorMessage}
+                shippingLabel={
+                  quoteQuery.data?.zone
+                    ? `Phí vận chuyển (${quoteQuery.data.zone})`
+                    : "Phí vận chuyển"
+                }
+                shippingPlaceholder="Chọn tỉnh/thành để tính"
+                taxesIncluded={store.settings?.taxesIncluded}
+                showTaxRow
+              />
             </div>
           </Card>
         </div>

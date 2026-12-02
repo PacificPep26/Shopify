@@ -66,3 +66,4 @@ export {
 } from "./theme";
 
 export { cn } from "./utils/cn";
+export { VN_PROVINCES } from "./provinces";

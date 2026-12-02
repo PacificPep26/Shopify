@@ -119,8 +119,12 @@ export function ResourceForm<TDraft = unknown>({
 
   const handleFormSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    await onSubmit(event);
-    clearLocalDraft();
+    try {
+      await onSubmit(event);
+      clearLocalDraft();
+    } catch {
+      // Lỗi đã được trang hiển thị qua trạng thái mutation; không ném tiếp (tránh promise bị bỏ rơi) và giữ bản nháp.
+    }
   };
 
   const handleSaveDraftClick = async () => {

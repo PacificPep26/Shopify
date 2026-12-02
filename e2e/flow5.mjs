@@ -79,6 +79,7 @@ await c.goto(`${S}/kinh-demo/checkout`); await c.waitForTimeout(700);
 await c.getByLabel('Họ và tên').fill('Khách Tra Cứu');
 await c.getByLabel('Email').fill('tracuu@test.vn');
 await c.getByLabel('Địa chỉ nhận hàng').fill('9 Pasteur');
+await c.getByLabel('Số điện thoại').fill('0901234567'); await c.getByLabel('Tỉnh/Thành phố').selectOption('Hà Nội');
 await c.getByRole('button', { name: /đặt hàng/i }).click(); await c.waitForTimeout(1800);
 const num = (await text(c)).match(/#(\d{4,})/)?.[1]; assert(num, 'không có số đơn');
 await c.goto(`${S}/kinh-demo/track`); await c.waitForTimeout(700);

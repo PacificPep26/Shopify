@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
-import { Store, DraftOrder, Checkout, Order } from './models.js';
+import { Store, DraftOrder, Checkout, Order, Product } from './models.js';
+import { notify } from './mail.js';
+import { paymentInstructions } from './pricing.js';
 import { placeOrder } from './place-order.js';
 
 // Đơn nháp (chủ shop tạo đơn qua chat/điện thoại) và giỏ bỏ dở (khách để lại email ở checkout).
@@ -39,8 +41,31 @@ export function mountExtras(api, shop, auth, wrap) {
     if (!o || (o.customer?.email || '').toLowerCase() !== email) return s.status(404).json({ error: 'không tìm thấy đơn hàng' });
     s.json({ number: o.number, createdAt: o.createdAt, status: o.cancelledAt ? 'cancelled' : o.fulfillmentStatus, financialStatus: o.financialStatus, fulfillmentStatus: o.fulfillmentStatus, cancelledAt: o.cancelledAt,
       items: o.items.map((i) => ({ title: i.title, variantTitle: i.variantTitle, qty: i.qty, price: i.price })), subtotal: o.subtotal, discountTotal: o.discountTotal, shippingTotal: o.shippingTotal, taxTotal: o.taxTotal, total: o.total,
+      payment: o.payment, paymentInstructions: paymentInstructions(q.store.settings, o),
       shipments: o.fulfillments.map((f) => ({ at: f.at, trackingNumber: f.trackingNumber, trackingCompany: f.trackingCompany, trackingUrl: f.trackingUrl })) });
+  }));
+  // Khôi phục giỏ từ liên kết trong email nhắc: token là bí mật ngẫu nhiên, chỉ trả danh sách dòng hàng.
+  shop.get('/checkouts/:token', wrap(async (q, s) => {
+    const c = await Checkout.findOne({ storeId: q.store._id, token: String(q.params.token), recoveredOrderId: null });
+    c ? s.json({ items: c.items.map((i) => ({ productId: i.productId, variantId: i.variantId, qty: i.qty })), customer: c.customer }) : s.sendStatus(404);
   }));
   api.get('/abandoned-checkouts', auth, wrap(async (q, s) => s.json(await Checkout.find({ storeId: q.storeId, recoveredOrderId: null }).sort({ updatedAt: -1 }))));
 }
 export const markRecovered = (storeId, token, orderId) => token && Checkout.updateOne({ storeId, token }, { recoveredOrderId: orderId });
+
+// Gửi email nhắc giỏ bỏ dở: giỏ có email, chưa đặt hàng, im lặng từ 1 đến 48 giờ, mỗi giỏ nhắc đúng một lần.
+export async function sendAbandonedReminders(now = Date.now()) {
+  const due = await Checkout.find({ recoveredOrderId: null, reminderSentAt: null, email: { $ne: null }, updatedAt: { $lt: new Date(now - 36e5), $gt: new Date(now - 48 * 36e5) } }).limit(200);
+  let sent = 0;
+  for (const c of due) {
+    const claimed = await Checkout.findOneAndUpdate({ _id: c._id, reminderSentAt: null }, { reminderSentAt: new Date(now) }); // nguyên tử: hai tiến trình không nhắc trùng
+    if (!claimed) continue;
+    const store = await Store.findById(c.storeId);
+    if (!store) continue;
+    const prods = await Product.find({ _id: { $in: c.items.map((i) => i.productId) }, storeId: c.storeId }).select('title');
+    if (!prods.length) continue;
+    notify('abandoned_cart', { store, to: c.email, extra: { titles: prods.map((p) => p.title), link: `${process.env.PUBLIC_STORE_URL || 'http://localhost:8082'}/${store.slug}/cart?checkout=${c.token}` } });
+    sent++;
+  }
+  return sent;
+}

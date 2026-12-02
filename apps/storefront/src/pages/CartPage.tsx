@@ -1,22 +1,151 @@
-import { Link, useNavigate } from "react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { Badge, Button, Card, EmptyState } from "@shoptify/ui";
 import { OrderSummaryTotals } from "../components/OrderSummaryTotals";
 import { SafeImage } from "../components/SafeImage";
+import { fetchAbandonedCheckout } from "../lib/api";
 import { getCartLineKey, useCart } from "../lib/cart";
 import { formatVnd } from "../lib/format";
+import { useProductsQuery, useQuoteQuery } from "../lib/queries";
 import { usePageSeo } from "../lib/seo";
+import {
+  getStoredProvince,
+  setCheckoutToken,
+  setStoredCustomerDraft,
+  setStoredProvince,
+} from "../lib/storage";
+import type { CartItem, CheckoutRestoreResult } from "../types";
 import { useStore } from "./StoreLayout";
 
 export function CartPage() {
   const store = useStore();
   const navigate = useNavigate();
-  const { items, totalCount, updateQty, removeItem } = useCart();
+  const [searchParams] = useSearchParams();
+  const checkoutParam = searchParams.get("checkout")?.trim() || "";
+
+  const { items, totalCount, discount, updateQty, removeItem, replaceItems } =
+    useCart();
+
+  const [storedProvince, setStoredProvinceState] = useState(() =>
+    getStoredProvince(store.slug)
+  );
+  const [restoredData, setRestoredData] =
+    useState<CheckoutRestoreResult | null>(null);
+  const [restoringCheckout, setRestoringCheckout] = useState(
+    Boolean(checkoutParam)
+  );
+  const appliedTokenRef = useRef<string | null>(null);
+
+  const productsQuery = useProductsQuery(store.slug, Boolean(checkoutParam));
+
+  useEffect(() => {
+    setStoredProvinceState(getStoredProvince(store.slug));
+  }, [store.slug]);
+
+  useEffect(() => {
+    if (!checkoutParam) {
+      setRestoringCheckout(false);
+      return;
+    }
+    let cancelled = false;
+    setRestoringCheckout(true);
+
+    fetchAbandonedCheckout(store.slug, checkoutParam)
+      .then((data) => {
+        if (cancelled) return;
+        setCheckoutToken(store.slug, checkoutParam);
+        if (data.customer) {
+          setStoredCustomerDraft(store.slug, data.customer);
+          if (data.customer.province) {
+            setStoredProvince(store.slug, data.customer.province);
+            setStoredProvinceState(getStoredProvince(store.slug));
+          }
+        }
+        setRestoredData(data);
+      })
+      .catch(() => {
+        // Ignore 404 or invalid checkout tokens per spec
+        if (!cancelled) {
+          setRestoringCheckout(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [store.slug, checkoutParam]);
+
+  useEffect(() => {
+    if (!checkoutParam || !restoredData) return;
+    if (appliedTokenRef.current === checkoutParam) return;
+    if (productsQuery.isLoading) return;
+
+    appliedTokenRef.current = checkoutParam;
+    const products = productsQuery.data ?? [];
+    if (products.length > 0 && restoredData.items.length > 0) {
+      const rebuilt: CartItem[] = [];
+      for (const line of restoredData.items) {
+        const product = products.find((p) => p._id === line.productId);
+        if (!product) continue;
+        const variant = line.variantId
+          ? product.variants?.find((v) => v._id === line.variantId)
+          : undefined;
+        if (product.variants && product.variants.length > 0 && !variant) {
+          continue;
+        }
+        rebuilt.push({
+          productId: product._id,
+          variantId: variant?._id,
+          variantTitle: variant?.title,
+          title: product.title,
+          price: variant ? variant.price : product.price,
+          image: product.images?.[0],
+          qty: line.qty,
+        });
+      }
+      if (rebuilt.length > 0) {
+        replaceItems(rebuilt);
+      }
+    }
+    setRestoringCheckout(false);
+  }, [
+    checkoutParam,
+    restoredData,
+    productsQuery.data,
+    productsQuery.isLoading,
+    replaceItems,
+  ]);
+
+  const quoteItems = useMemo(
+    () =>
+      items.map((item) => ({
+        productId: item.productId,
+        ...(item.variantId ? { variantId: item.variantId } : {}),
+        qty: item.qty,
+      })),
+    [items]
+  );
+
+  const quoteQuery = useQuoteQuery(
+    store.slug,
+    {
+      items: quoteItems,
+      province: storedProvince,
+      ...(discount?.code ? { discountCode: discount.code } : {}),
+    },
+    Boolean(storedProvince) && items.length > 0
+  );
 
   usePageSeo({
     title: `Giỏ hàng | ${store.name}`,
     description: `Xem giỏ hàng của bạn tại ${store.name}.`,
     image: store.theme?.hero?.image,
   });
+
+  const quoteErrorMessage =
+    storedProvince && quoteQuery.isError && quoteQuery.error instanceof Error
+      ? quoteQuery.error.message
+      : null;
 
   return (
     <div className="mx-auto w-full max-w-6xl px-[var(--space-4)] py-[var(--space-6)] sm:px-[var(--space-6)]">
@@ -38,7 +167,16 @@ export function CartPage() {
         Giỏ hàng ({totalCount})
       </h1>
 
-      {items.length === 0 ? (
+      {restoringCheckout && items.length === 0 ? (
+        <Card>
+          <p
+            role="status"
+            className="py-[var(--space-6)] text-center text-[length:var(--font-base)] text-[var(--color-muted)]"
+          >
+            Đang khôi phục giỏ hàng của bạn...
+          </p>
+        </Card>
+      ) : items.length === 0 ? (
         <Card>
           <EmptyState
             title="Giỏ hàng đang trống"
@@ -155,7 +293,24 @@ export function CartPage() {
                   </span>
                 </div>
 
-                <OrderSummaryTotals slug={store.slug} />
+                <OrderSummaryTotals
+                  slug={store.slug}
+                  quote={storedProvince ? (quoteQuery.data ?? null) : null}
+                  quoteLoading={Boolean(storedProvince) && quoteQuery.isFetching}
+                  quoteError={quoteErrorMessage}
+                  shippingLabel={
+                    storedProvince
+                      ? `Phí vận chuyển (ước tính · ${storedProvince})`
+                      : "Phí vận chuyển"
+                  }
+                  shippingPlaceholder={
+                    storedProvince
+                      ? undefined
+                      : "Phí vận chuyển tính ở bước thanh toán"
+                  }
+                  taxesIncluded={store.settings?.taxesIncluded}
+                  showTaxRow={Boolean(storedProvince && quoteQuery.data)}
+                />
 
                 <Button
                   fullWidth

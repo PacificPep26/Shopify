@@ -1,0 +1,18 @@
+# CHƯA THỬ: cần tên miền và DNS thật. Ví dụ Caddy làm HTTPS và định tuyến subdomain.
+# Thay shoptify.vn bằng tên miền của bạn. Mỗi cửa hàng: https://<slug>.shoptify.vn  (storefront đọc slug từ tên miền phụ)
+# Chứng chỉ wildcard (*.shoptify.vn) cần Caddy build kèm plugin DNS của nhà cung cấp DNS bạn dùng (Cloudflare, v.v.),
+# xem https://caddyserver.com/docs/automatic-https#dns-challenge . Cách khác: cấp chứng chỉ riêng cho từng subdomain (on-demand TLS).
+
+admin.shoptify.vn {
+	reverse_proxy admin:80
+}
+
+*.shoptify.vn {
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+	}
+	# /api đi về API, còn lại về storefront. Header Host giữ nguyên để storefront biết slug.
+	@api path /api/*
+	reverse_proxy @api api:4000
+	reverse_proxy storefront:80
+}

@@ -7,7 +7,9 @@ export const Store = model('Store', new Schema({
   name: String,
   slug: { type: String, unique: true },
   nextOrderNumber: { type: Number, default: 1001 },
-  settings: { type: Schema.Types.Mixed, default: { taxRate: 0, taxesIncluded: false, shipping: { flatRate: 0, freeOver: null } } },
+  passwordHash: String, passwordEnabled: { type: Boolean, default: false }, // khóa storefront bằng mật khẩu
+  menus: { type: Schema.Types.Mixed, default: { header: [], footer: [] } },
+  settings: { type: Schema.Types.Mixed, default: { taxRate: 0, taxesIncluded: false, shipping: { flatRate: 0, freeOver: null, zones: [] }, payments: { cod: { enabled: true }, bankTransfer: { enabled: false } } } },
   theme: { type: Schema.Types.Mixed, default: { tokens: {}, hero: { title: 'New arrivals', subtitle: '', image: '' } } },
 }));
 export const User = model('User', new Schema({ email: { type: String, unique: true }, name: String, passwordHash: String, tokenVersion: { type: Number, default: 0 } }));
@@ -31,7 +33,8 @@ export const Order = model('Order', new Schema({
   fulfillmentStatus: { type: String, default: 'unfulfilled' }, // unfulfilled|partially_fulfilled|fulfilled
   cancelledAt: Date, cancelReason: String, closedAt: Date,
   note: String, tags: [String],
-  customer: { name: String, email: String, address: String },
+  customer: { name: String, email: String, phone: String, address: String, province: String },
+  payment: { method: String, reference: String },
   fulfillments: [{ items: [{ itemId: Schema.Types.ObjectId, qty: Number }], trackingNumber: String, trackingCompany: String, trackingUrl: String, at: { type: Date, default: Date.now } }],
   refunds: [{ amount: Number, reason: String, restock: Boolean, items: [{ itemId: Schema.Types.ObjectId, qty: Number }], at: { type: Date, default: Date.now } }],
   events: [{ type: { type: String }, message: String, at: { type: Date, default: Date.now } }], // timeline: system + comment
@@ -40,8 +43,9 @@ export const Order = model('Order', new Schema({
 export const Discount = model('Discount', new Schema({ ...tenant, code: String, type: { type: String, enum: ['percentage', 'fixed'] }, value: Number, minSubtotal: { type: Number, default: 0 }, usageLimit: Number, usedCount: { type: Number, default: 0 }, active: { type: Boolean, default: true } }).index({ storeId: 1, code: 1 }, { unique: true }));
 
 const lineItems = [{ productId: Schema.Types.ObjectId, variantId: Schema.Types.ObjectId, qty: Number, price: Number }]; // price: giá riêng (chỉ đơn nháp)
-export const DraftOrder = model('DraftOrder', new Schema({ ...tenant, items: lineItems, customer: { name: String, email: String, address: String }, note: String, discountCode: String, status: { type: String, default: 'open' }, orderId: Schema.Types.ObjectId }, { timestamps: true }));
-export const Checkout = model('Checkout', new Schema({ ...tenant, token: String, email: String, items: lineItems, customer: { name: String, email: String, address: String }, recoveredOrderId: Schema.Types.ObjectId }, { timestamps: true }).index({ storeId: 1, token: 1 }, { unique: true }));
+export const DraftOrder = model('DraftOrder', new Schema({ ...tenant, items: lineItems, customer: { name: String, email: String, phone: String, address: String, province: String }, note: String, discountCode: String, status: { type: String, default: 'open' }, orderId: Schema.Types.ObjectId }, { timestamps: true }));
+export const Checkout = model('Checkout', new Schema({ ...tenant, token: String, email: String, items: lineItems, customer: { name: String, email: String, phone: String, address: String, province: String }, recoveredOrderId: Schema.Types.ObjectId, reminderSentAt: Date }, { timestamps: true }).index({ storeId: 1, token: 1 }, { unique: true }));
 export const AiDraft = model('AiDraft', new Schema({ ...tenant, brief: String, spec: Schema.Types.Mixed, status: { type: String, default: 'preview' } }, { timestamps: true }));
 export const Upload = model('Upload', new Schema({ ...tenant, contentType: String, data: Buffer }, { timestamps: true }));
 export const PasswordReset = model('PasswordReset', new Schema({ userId: Schema.Types.ObjectId, tokenHash: String, expiresAt: Date, usedAt: Date }));
+export const Page = model('Page', new Schema({ ...tenant, title: String, handle: String, body: String, published: { type: Boolean, default: true } }, { timestamps: true }).index({ storeId: 1, handle: 1 }, { unique: true }));

@@ -4,6 +4,7 @@ import type {
   AcceptInviteResponse,
   AiApplyResponse,
   AiDraft,
+  AnalyticsResponse,
   AuthLoginResponse,
   AuthRegisterResponse,
   BillingResponse,
@@ -13,6 +14,8 @@ import type {
   ChangePasswordResponse,
   Collection,
   CollectionPayload,
+  ContentPage,
+  ContentPagePayload,
   CreateFulfillmentPayload,
   CreateRefundPayload,
   CreateStoreResponse,
@@ -32,10 +35,13 @@ import type {
   ResetPasswordPayload,
   StaffListResponse,
   StaffMember,
+  StoreMenus,
+  StorePasswordStatus,
   StoreSettings,
   StoreTheme,
   SwitchStoreResponse,
   UpdateStaffPayload,
+  UpdateStorePasswordPayload,
   UploadResponse,
 } from "../types";
 import { clearAuth, getToken } from "./auth";
@@ -410,6 +416,40 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(body),
     }),
+
+  getStorePassword: () => apiFetch<StorePasswordStatus>("/store-password"),
+  updateStorePassword: (body: UpdateStorePasswordPayload) =>
+    apiFetch<StorePasswordStatus>("/store-password", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+
+  getPages: () => apiFetch<ContentPage[]>("/pages"),
+  getPage: (id: string) => apiFetch<ContentPage>(`/pages/${id}`),
+  createPage: (body: ContentPagePayload) =>
+    apiFetch<ContentPage>("/pages", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updatePage: (id: string, body: ContentPagePayload) =>
+    apiFetch<ContentPage>(`/pages/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  deletePage: (id: string) =>
+    apiFetch<void>(`/pages/${id}`, {
+      method: "DELETE",
+    }),
+
+  getMenus: () => apiFetch<StoreMenus>("/menus"),
+  updateMenus: (body: StoreMenus) =>
+    apiFetch<StoreMenus>("/menus", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+
+  getAnalytics: (days = 30) =>
+    apiFetch<AnalyticsResponse>(`/analytics?days=${days}`),
 
   getTheme: () => apiFetch<StoreTheme>("/theme"),
   updateTheme: (body: StoreTheme) =>

@@ -1,12 +1,14 @@
 import { useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Outlet, useOutletContext, useParams } from "react-router";
-import { ApiError } from "../lib/api";
+import { ApiError, subscribeStoreLocked } from "../lib/api";
 import { CartProvider } from "../lib/cart";
 import { useStoreQuery } from "../lib/queries";
 import { useStoreThemeTokens } from "../lib/theme";
 import type { StoreInfo } from "../types";
 import { StorefrontShell } from "../components/StorefrontShell";
 import { ErrorState, LoadingPage, NotFoundState } from "../components/StateViews";
+import { PasswordGatePage } from "./PasswordGatePage";
 
 interface StoreContextValue {
   store: StoreInfo;
@@ -18,10 +20,29 @@ export function useStore(): StoreInfo {
 
 export function StoreLayout() {
   const { slug = "" } = useParams<{ slug: string }>();
+  const queryClient = useQueryClient();
   const storeQuery = useStoreQuery(slug);
   const store = storeQuery.data;
 
   useStoreThemeTokens(store?.theme?.tokens);
+
+  useEffect(() => {
+    if (!slug) return;
+    return subscribeStoreLocked((lockedSlug) => {
+      if (lockedSlug !== slug) return;
+      queryClient.setQueryData<StoreInfo>(["shop", slug], (prev) =>
+        prev
+          ? {
+              name: prev.name,
+              slug: prev.slug,
+              theme: prev.theme,
+              passwordProtected: true,
+            }
+          : prev
+      );
+      void queryClient.invalidateQueries({ queryKey: ["shop", slug] });
+    });
+  }, [slug, queryClient]);
 
   useEffect(() => {
     if (store?.name) {
@@ -62,8 +83,12 @@ export function StoreLayout() {
     return <NotFoundState />;
   }
 
+  if (store.passwordProtected) {
+    return <PasswordGatePage store={store} />;
+  }
+
   return (
-    <CartProvider slug={store.slug}>
+    <CartProvider key={store.slug} slug={store.slug}>
       <StorefrontShell store={store}>
         <Outlet context={{ store } satisfies StoreContextValue} />
       </StorefrontShell>

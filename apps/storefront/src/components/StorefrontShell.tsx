@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -9,11 +10,42 @@ import { Link, NavLink, useNavigate, useSearchParams } from "react-router";
 import { Button, cn } from "@shoptify/ui";
 import { useCart } from "../lib/cart";
 import { useCollectionsQuery } from "../lib/queries";
-import type { StoreInfo } from "../types";
+import type { MenuItem, StoreInfo } from "../types";
 
 interface StorefrontShellProps {
   store: StoreInfo;
   children: ReactNode;
+}
+
+const DEFAULT_MENU_ITEMS: MenuItem[] = [
+  { label: "Trang chủ", url: "/" },
+  { label: "Bộ sưu tập", url: "/collections" },
+  { label: "Tra cứu đơn hàng", url: "/track" },
+];
+
+type ResolvedMenuLink =
+  | { kind: "internal"; label: string; to: string; end: boolean }
+  | { kind: "external"; label: string; href: string };
+
+function resolveMenuItems(
+  slug: string,
+  items?: MenuItem[]
+): ResolvedMenuLink[] {
+  const source = items && items.length > 0 ? items : DEFAULT_MENU_ITEMS;
+  const resolved: ResolvedMenuLink[] = [];
+  for (const item of source) {
+    const label = item?.label?.trim();
+    const url = item?.url?.trim();
+    if (!label || !url) continue;
+    if (url.startsWith("https://")) {
+      resolved.push({ kind: "external", label, href: url });
+    } else if (url.startsWith("/") && !url.startsWith("//")) {
+      const isHome = url === "/";
+      const to = isHome ? `/${slug}` : `/${slug}${url}`;
+      resolved.push({ kind: "internal", label, to, end: isHome });
+    }
+  }
+  return resolved;
 }
 
 export function StorefrontShell({ store, children }: StorefrontShellProps) {
@@ -26,6 +58,16 @@ export function StorefrontShell({ store, children }: StorefrontShellProps) {
 
   const { totalCount } = useCart();
   const { data: collections } = useCollectionsQuery(store.slug);
+
+  const headerMenus = useMemo(
+    () => resolveMenuItems(store.slug, store.menus?.header),
+    [store.slug, store.menus?.header]
+  );
+
+  const footerMenus = useMemo(
+    () => resolveMenuItems(store.slug, store.menus?.footer),
+    [store.slug, store.menus?.footer]
+  );
 
   useEffect(() => {
     setSearchQuery(searchParams.get("q") ?? "");
@@ -79,10 +121,13 @@ export function StorefrontShell({ store, children }: StorefrontShellProps) {
         : "text-[var(--color-text)] hover:bg-[var(--color-bg)]"
     );
 
+  const footerLinkClass =
+    "inline-flex min-h-11 items-center hover:text-[var(--color-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] md:min-h-0";
+
   return (
     <div className="flex min-h-screen flex-col bg-[var(--color-surface)] text-[var(--color-text)]">
       <header className="sticky top-0 z-30 border-b border-[var(--color-border)] bg-[var(--color-surface)]">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-[var(--space-2)] px-[var(--space-4)] sm:px-[var(--space-6)]">
+        <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-[var(--space-2)] px-[var(--space-4)] py-[var(--space-2)] sm:px-[var(--space-6)]">
           <div className="flex items-center gap-[var(--space-2)] md:hidden">
             <button
               type="button"
@@ -106,34 +151,44 @@ export function StorefrontShell({ store, children }: StorefrontShellProps) {
             </button>
           </div>
 
-          <div className="flex min-w-0 flex-1 items-center justify-center md:flex-initial md:justify-start md:gap-[var(--space-4)] lg:gap-[var(--space-6)]">
+          <div className="flex min-w-0 flex-1 items-center justify-center md:justify-start md:gap-[var(--space-4)] lg:gap-[var(--space-6)]">
             <Link
               to={`/${store.slug}`}
-              className="truncate font-semibold uppercase tracking-wider text-[length:var(--font-title)] text-[var(--color-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+              className="shrink-0 truncate font-semibold uppercase tracking-wider text-[length:var(--font-title)] text-[var(--color-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
             >
               {store.name}
             </Link>
 
             <nav
               aria-label="Điều hướng chính"
-              className="hidden md:flex md:items-center md:gap-[var(--space-1)] lg:gap-[var(--space-2)]"
+              className="hidden md:flex md:flex-wrap md:items-center md:gap-[var(--space-1)] lg:gap-[var(--space-2)]"
             >
-              <NavLink to={`/${store.slug}`} end className={navLinkClass}>
-                Trang chủ
-              </NavLink>
-              <NavLink
-                to={`/${store.slug}/collections`}
-                className={navLinkClass}
-              >
-                Bộ sưu tập
-              </NavLink>
-              <NavLink to={`/${store.slug}/track`} className={navLinkClass}>
-                Tra cứu đơn hàng
-              </NavLink>
+              {headerMenus.map((item, idx) =>
+                item.kind === "external" ? (
+                  <a
+                    key={`h-ext-${idx}-${item.href}`}
+                    href={item.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={navLinkClass({ isActive: false })}
+                  >
+                    {item.label}
+                  </a>
+                ) : (
+                  <NavLink
+                    key={`h-int-${idx}-${item.to}`}
+                    to={item.to}
+                    end={item.end}
+                    className={navLinkClass}
+                  >
+                    {item.label}
+                  </NavLink>
+                )
+              )}
             </nav>
           </div>
 
-          <div className="flex items-center gap-[var(--space-2)]">
+          <div className="flex shrink-0 items-center gap-[var(--space-2)]">
             <form
               onSubmit={handleSearchSubmit}
               role="search"
@@ -300,34 +355,37 @@ export function StorefrontShell({ store, children }: StorefrontShellProps) {
               aria-label="Menu di động"
               className="flex flex-1 flex-col gap-[var(--space-1)] overflow-y-auto p-[var(--space-3)]"
             >
-              <NavLink
-                to={`/${store.slug}`}
-                end
-                onClick={() => setMenuOpen(false)}
-                className={drawerLinkClass}
-              >
-                Trang chủ
-              </NavLink>
-              <NavLink
-                to={`/${store.slug}/collections`}
-                onClick={() => setMenuOpen(false)}
-                className={drawerLinkClass}
-              >
-                Tất cả bộ sưu tập
-              </NavLink>
+              {headerMenus.map((item, idx) =>
+                item.kind === "external" ? (
+                  <a
+                    key={`d-ext-${idx}-${item.href}`}
+                    href={item.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setMenuOpen(false)}
+                    className={drawerLinkClass({ isActive: false })}
+                  >
+                    <span>{item.label}</span>
+                  </a>
+                ) : (
+                  <NavLink
+                    key={`d-int-${idx}-${item.to}`}
+                    to={item.to}
+                    end={item.end}
+                    onClick={() => setMenuOpen(false)}
+                    className={drawerLinkClass}
+                  >
+                    {item.label}
+                  </NavLink>
+                )
+              )}
+
               <NavLink
                 to={`/${store.slug}/search`}
                 onClick={() => setMenuOpen(false)}
                 className={drawerLinkClass}
               >
                 Tìm kiếm sản phẩm
-              </NavLink>
-              <NavLink
-                to={`/${store.slug}/track`}
-                onClick={() => setMenuOpen(false)}
-                className={drawerLinkClass}
-              >
-                Tra cứu đơn hàng
               </NavLink>
 
               {collections && collections.length > 0 && (
@@ -383,30 +441,27 @@ export function StorefrontShell({ store, children }: StorefrontShellProps) {
             aria-label="Điều hướng chân trang"
             className="flex flex-wrap items-center gap-x-[var(--space-4)] gap-y-[var(--space-1)] text-[length:var(--font-base)] text-[var(--color-muted)]"
           >
-            <Link
-              to={`/${store.slug}`}
-              className="inline-flex min-h-11 items-center hover:text-[var(--color-text)] md:min-h-0"
-            >
-              Trang chủ
-            </Link>
-            <Link
-              to={`/${store.slug}/collections`}
-              className="inline-flex min-h-11 items-center hover:text-[var(--color-text)] md:min-h-0"
-            >
-              Bộ sưu tập
-            </Link>
-            <Link
-              to={`/${store.slug}/track`}
-              className="inline-flex min-h-11 items-center hover:text-[var(--color-text)] md:min-h-0"
-            >
-              Tra cứu đơn hàng
-            </Link>
-            <Link
-              to={`/${store.slug}/cart`}
-              className="inline-flex min-h-11 items-center hover:text-[var(--color-text)] md:min-h-0"
-            >
-              Giỏ hàng ({totalCount})
-            </Link>
+            {footerMenus.map((item, idx) =>
+              item.kind === "external" ? (
+                <a
+                  key={`f-ext-${idx}-${item.href}`}
+                  href={item.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={footerLinkClass}
+                >
+                  {item.label}
+                </a>
+              ) : (
+                <Link
+                  key={`f-int-${idx}-${item.to}`}
+                  to={item.to}
+                  className={footerLinkClass}
+                >
+                  {item.label}
+                </Link>
+              )
+            )}
           </nav>
         </div>
       </footer>

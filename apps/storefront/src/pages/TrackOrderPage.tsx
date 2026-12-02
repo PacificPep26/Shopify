@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Badge, Button, Card, EmptyState, Input, type BadgeTone } from "@shoptify/ui";
+import { BankTransferCard } from "../components/BankTransferCard";
 import { ApiError } from "../lib/api";
 import { formatDateTime, formatVnd } from "../lib/format";
 import { useOrderLookupMutation } from "../lib/queries";
@@ -273,6 +274,16 @@ export function TrackOrderPage() {
                         Ngày đặt: {createdLabel}
                       </p>
                     )}
+                    {result.payment?.method && (
+                      <p className="mt-[var(--space-1)] text-[length:calc(var(--font-base)*0.857)] text-[var(--color-muted)]">
+                        Thanh toán:{" "}
+                        <span className="font-medium text-[var(--color-text)]">
+                          {result.payment.method === "bank_transfer"
+                            ? "Chuyển khoản ngân hàng"
+                            : "Thanh toán khi nhận hàng"}
+                        </span>
+                      </p>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-[var(--space-2)]">
                     <Badge tone={statusInfo.tone}>{statusInfo.label}</Badge>
@@ -363,6 +374,14 @@ export function TrackOrderPage() {
                     </span>
                   </div>
                 </div>
+
+                {result.paymentInstructions &&
+                  !result.cancelledAt &&
+                  result.financialStatus === "pending" && (
+                    <BankTransferCard
+                      instructions={result.paymentInstructions}
+                    />
+                  )}
               </div>
             </Card>
 

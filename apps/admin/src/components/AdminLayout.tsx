@@ -17,8 +17,10 @@ import { useSession, type AccessRule } from "../lib/session";
 import { ApiError } from "../lib/api";
 import {
   AccountIcon,
+  AnalyticsIcon,
   BillingIcon,
   CollectionIcon,
+  ContentIcon,
   CustomerIcon,
   DiscountIcon,
   HomeIcon,
@@ -70,6 +72,13 @@ const NAV_ITEMS: NavDef[] = [
     ],
   },
   {
+    id: "analytics",
+    label: "Phân tích",
+    path: "/analytics",
+    access: "orders",
+    icon: <AnalyticsIcon />,
+  },
+  {
     id: "products",
     label: "Sản phẩm",
     path: "/products",
@@ -110,6 +119,27 @@ const NAV_ITEMS: NavDef[] = [
     path: "/theme",
     access: "theme",
     icon: <ThemeIcon />,
+  },
+  {
+    id: "content",
+    label: "Nội dung",
+    path: "/pages",
+    access: "theme",
+    icon: <ContentIcon />,
+    children: [
+      {
+        id: "pages",
+        label: "Trang",
+        path: "/pages",
+        access: "theme",
+      },
+      {
+        id: "menus",
+        label: "Menu",
+        path: "/menus",
+        access: "theme",
+      },
+    ],
   },
   {
     id: "ai",
@@ -158,6 +188,13 @@ function resolvePageMeta(pathname: string): {
       activeId: "home",
       title: "Trang chủ",
       subtitle: "Tổng quan hoạt động cửa hàng",
+    };
+  }
+  if (pathname.startsWith("/analytics")) {
+    return {
+      activeId: "analytics",
+      title: "Phân tích",
+      subtitle: "Doanh thu, đơn hàng, sản phẩm bán chạy và giỏ bỏ dở",
     };
   }
   if (pathname.startsWith("/orders/")) {
@@ -286,6 +323,34 @@ function resolvePageMeta(pathname: string): {
       subtitle: "Tùy chỉnh nội dung đầu trang và màu chính",
     };
   }
+  if (pathname === "/pages/new") {
+    return {
+      activeId: "pages",
+      title: "Tạo trang nội dung",
+      subtitle: "Thêm trang giới thiệu, chính sách hoặc liên hệ",
+    };
+  }
+  if (pathname.startsWith("/pages/")) {
+    return {
+      activeId: "pages",
+      title: "Chỉnh sửa trang",
+      subtitle: "Cập nhật tiêu đề, đường dẫn và nội dung văn bản thuần",
+    };
+  }
+  if (pathname.startsWith("/pages")) {
+    return {
+      activeId: "pages",
+      title: "Trang nội dung",
+      subtitle: "Quản lý trang giới thiệu, chính sách và liên hệ",
+    };
+  }
+  if (pathname.startsWith("/menus")) {
+    return {
+      activeId: "menus",
+      title: "Menu điều hướng",
+      subtitle: "Chỉnh sửa liên kết Đầu trang và Chân trang của cửa hàng",
+    };
+  }
   if (pathname.startsWith("/ai")) {
     return {
       activeId: "ai",
@@ -311,7 +376,7 @@ function resolvePageMeta(pathname: string): {
     return {
       activeId: "settings",
       title: "Cài đặt",
-      subtitle: "Thiết lập thuế và phí vận chuyển",
+      subtitle: "Thiết lập thuế, vận chuyển, thanh toán và mật khẩu cửa hàng",
     };
   }
   if (pathname.startsWith("/account")) {

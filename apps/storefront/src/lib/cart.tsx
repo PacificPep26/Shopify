@@ -39,6 +39,7 @@ interface CartContextValue {
   addItem: (product: Product, qty?: number, variant?: ProductVariant) => void;
   updateQty: (productId: string, qty: number, variantId?: string) => void;
   removeItem: (productId: string, variantId?: string) => void;
+  replaceItems: (items: CartItem[]) => void;
   clearCart: () => void;
 }
 
@@ -294,6 +295,10 @@ export function CartProvider({
     );
   }, []);
 
+  const replaceItems = useCallback((nextItems: CartItem[]) => {
+    setItems(nextItems.filter((item) => item.qty > 0));
+  }, []);
+
   const clearCart = useCallback(() => {
     validatedSubtotalRef.current = null;
     setDiscountSyncError(null);
@@ -320,6 +325,7 @@ export function CartProvider({
       addItem,
       updateQty,
       removeItem,
+      replaceItems,
       clearCart,
     };
   }, [
@@ -332,6 +338,7 @@ export function CartProvider({
     addItem,
     updateQty,
     removeItem,
+    replaceItems,
     clearCart,
   ]);
 

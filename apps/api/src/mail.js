@@ -21,6 +21,7 @@ const TEMPLATES = {
   refund: (s, o, x) => ({ subject: `Hoàn tiền đơn hàng #${o.number}`, html: shell(s, `Đã hoàn ${vnd(x?.amount)} cho đơn #${o.number}`, x?.reason ? `<p>Lý do: ${esc(x.reason)}</p>` : '') }),
   cancel: (s, o) => ({ subject: `Đơn hàng #${o.number} đã bị hủy`, html: shell(s, `Đơn #${o.number} đã bị hủy`, o.cancelReason ? `<p>Lý do: ${esc(o.cancelReason)}</p>` : '') }),
   password_reset: (s, o, x) => ({ subject: 'Đặt lại mật khẩu', html: shell(s, 'Đặt lại mật khẩu', `<p><a href="${esc(x.link)}">Đặt mật khẩu mới</a> (hết hạn sau 1 giờ). Nếu không phải bạn yêu cầu, hãy bỏ qua email này.</p>`) }),
+  abandoned_cart: (s, o, x) => ({ subject: `Bạn còn sản phẩm trong giỏ tại ${s.name}`, html: shell(s, 'Bạn quên một thứ trong giỏ hàng', `<ul>${x.titles.map((t) => `<li>${esc(t)}</li>`).join('')}</ul><p><a href="${esc(x.link)}">Quay lại giỏ hàng</a></p>`) }),
   staff_invite: (s, o, x) => ({ subject: `Lời mời tham gia ${s.name}`, html: shell(s, 'Bạn được mời quản lý cửa hàng', `<p><a href="${esc(x.link)}">Chấp nhận lời mời</a> (hết hạn sau 7 ngày).</p>`) }),
 };
 

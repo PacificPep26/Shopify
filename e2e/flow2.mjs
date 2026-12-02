@@ -21,6 +21,7 @@ await p.goto(`${S}/checkout`); await p.waitForTimeout(600);
 await p.getByLabel('Họ và tên').fill('Khách V2');
 await p.getByLabel('Email').fill('v2@test.vn');
 await p.getByLabel('Địa chỉ nhận hàng').fill('2 Hai Bà Trưng');
+await p.getByLabel('Số điện thoại').fill('0901234567'); await p.getByLabel('Tỉnh/Thành phố').selectOption('Hà Nội');
 await p.getByRole('button', { name: /đặt hàng/i }).click(); await p.waitForTimeout(1500);
 await p.screenshot({ path: 'shots/v2-thanks-m375.png', fullPage: true });
 assert(await p.getByText(/#\d{4}/).first().isVisible(), 'trang cảm ơn thiếu số đơn');

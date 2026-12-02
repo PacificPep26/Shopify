@@ -787,12 +787,12 @@ export function ProductFormPage() {
                       }
                     />
                     <Input
-                      label="Trọng lượng (gram)"
+                      label="Trọng lượng (kg)"
                       type="number"
                       min={0}
                       step="any"
-                      suffix="g"
-                      placeholder="Ví dụ: 250"
+                      suffix="kg"
+                      placeholder="Ví dụ: 0.5"
                       value={variant.weightText}
                       onChange={(e) =>
                         handleUpdateVariant(

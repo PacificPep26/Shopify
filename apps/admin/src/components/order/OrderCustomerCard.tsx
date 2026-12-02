@@ -51,6 +51,13 @@ export function OrderCustomerCard({
     }
   };
 
+  const cancelled = Boolean(order.cancelledAt) || order.status === "cancelled";
+  const isBankTransfer = order.payment?.method === "bank_transfer";
+  const isBankTransferPending =
+    !cancelled &&
+    isBankTransfer &&
+    (order.financialStatus ?? "pending") === "pending";
+
   return (
     <Card
       title="Thông tin khách hàng"
@@ -140,6 +147,14 @@ export function OrderCustomerCard({
           </div>
           <div>
             <dt className="text-[length:calc(var(--font-base)*0.857)] text-[var(--color-muted)]">
+              Số điện thoại
+            </dt>
+            <dd className="mt-[var(--space-1)] break-all text-[var(--color-text)]">
+              {order.customer?.phone || "Chưa cung cấp"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[length:calc(var(--font-base)*0.857)] text-[var(--color-muted)]">
               Email
             </dt>
             <dd className="mt-[var(--space-1)] break-all text-[var(--color-text)]">
@@ -152,6 +167,34 @@ export function OrderCustomerCard({
             </dt>
             <dd className="mt-[var(--space-1)] break-words text-[var(--color-text)]">
               {order.customer?.address || "Chưa cung cấp"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[length:calc(var(--font-base)*0.857)] text-[var(--color-muted)]">
+              Tỉnh/Thành phố
+            </dt>
+            <dd className="mt-[var(--space-1)] break-words text-[var(--color-text)]">
+              {order.customer?.province || "Chưa cung cấp"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[length:calc(var(--font-base)*0.857)] text-[var(--color-muted)]">
+              Cách thanh toán
+            </dt>
+            <dd className="mt-[var(--space-1)] flex flex-wrap items-center gap-[var(--space-2)] text-[var(--color-text)]">
+              <span className="font-medium">
+                {isBankTransfer
+                  ? "Chuyển khoản"
+                  : order.payment?.method === "cod"
+                    ? "Thanh toán khi nhận hàng (COD)"
+                    : "Chưa ghi nhận"}
+              </span>
+              {isBankTransfer && order.payment?.reference && (
+                <Badge tone="info">{order.payment.reference}</Badge>
+              )}
+              {isBankTransferPending && (
+                <Badge tone="warning">Chờ nhận tiền</Badge>
+              )}
             </dd>
           </div>
 

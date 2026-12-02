@@ -15,8 +15,8 @@ await a.locator('input[type=password]').first().fill('demo1234');
 await a.locator('button[type=submit]').first().click(); await a.waitForTimeout(1200);
 await a.goto(`${A}/settings`); await a.waitForTimeout(800);
 await a.getByLabel('Thuế suất (%)').fill('10');
-await a.getByLabel('Phí vận chuyển cố định').fill('30000');
-await a.getByLabel('Ngưỡng miễn phí vận chuyển').fill('5000000');
+await a.getByLabel('Phí cố định mặc định').fill('30000');
+await a.getByLabel('Ngưỡng miễn phí vận chuyển (mặc định)').fill('5000000');
 await vis(a.getByRole('button', { name: 'Lưu cài đặt' })).click(); await a.waitForTimeout(1000);
 await a.screenshot({ path: 'shots/v3-settings.png', fullPage: true });
 
@@ -31,6 +31,7 @@ await p.goto(`${S}/checkout`); await p.waitForTimeout(700);
 await p.getByLabel('Họ và tên').fill('Khách V3');
 await p.getByLabel('Email').fill('v3@test.vn');
 await p.getByLabel('Địa chỉ nhận hàng').fill('3 Nguyễn Huệ');
+await p.getByLabel('Số điện thoại').fill('0901234567'); await p.getByLabel('Tỉnh/Thành phố').selectOption('Hà Nội');
 await p.getByRole('button', { name: /đặt hàng/i }).click(); await p.waitForTimeout(1500);
 await p.screenshot({ path: 'shots/v3-thanks-m375.png', fullPage: true });
 const thanks = await p.locator('body').innerText();

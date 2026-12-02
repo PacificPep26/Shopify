@@ -23,6 +23,7 @@
 - Chạy với khóa thật ở chế độ test: `ANTHROPIC_API_KEY` (chấm chất lượng AI), Resend (email tới hộp thư thật), Stripe test mode (thuê bao + webhook qua `stripe listen`).
 
 ### Giai đoạn 1: Đủ để một shop Việt Nam bán thật (MVP ra mắt)
+**Trạng thái (2026-12-02): mục 1, 2, 3, 5, 6, 7 ĐÃ XONG và đã kiểm (49 test API, 7 kịch bản Playwright). Mục 4 (subdomain/HTTPS) mới có cấu hình mẫu, chưa thử vì cần tên miền. Còn: cổng thanh toán nội địa (VNPay/MoMo), nối API vận chuyển GHN/GHTK.**
 1. Thanh toán của khách mua hàng: hiện đơn chỉ ghi nhận, chưa thu tiền. Tối thiểu COD + chuyển khoản (QR VietQR, chủ shop bấm "đã nhận tiền"); sau đó cổng VNPay/MoMo. Cần bạn chọn cổng.
 2. Vận chuyển theo tỉnh/thành và phí theo cân nặng; sau đó nối API GHN/GHTK để tạo vận đơn tự động.
 3. Trang nội dung và menu: Giới thiệu, Chính sách đổi trả, Bảo mật, Liên hệ; menu header/footer chỉnh được (Shopify có mục "Nội dung").

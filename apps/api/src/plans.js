@@ -8,7 +8,7 @@ export const PLANS = {
 };
 export const STAFF_PERMISSIONS = ['products', 'orders', 'customers', 'discounts', 'theme', 'settings'];
 // Thư mục API -> quyền cần có. Không có trong bảng = chỉ owner/admin.
-export const ROUTE_PERMISSION = { products: 'products', collections: 'products', uploads: 'products', orders: 'orders', 'draft-orders': 'orders', 'abandoned-checkouts': 'orders', customers: 'customers', discounts: 'discounts', theme: 'theme', settings: 'settings' };
+export const ROUTE_PERMISSION = { products: 'products', collections: 'products', uploads: 'products', orders: 'orders', 'draft-orders': 'orders', 'abandoned-checkouts': 'orders', customers: 'customers', pages: 'theme', menus: 'theme', 'store-password': 'settings', analytics: 'orders', discounts: 'discounts', theme: 'theme', settings: 'settings' };
 
 // Tạm thời miễn phí: chỉ thu phí/khóa khi BILLING_ENABLED=1.
 export const billingEnabled = () => process.env.BILLING_ENABLED === '1';

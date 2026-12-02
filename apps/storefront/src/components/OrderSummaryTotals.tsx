@@ -3,16 +3,33 @@ import { Badge, Button, Input } from "@shoptify/ui";
 import { useCart } from "../lib/cart";
 import { formatVnd } from "../lib/format";
 import { useValidateDiscountMutation } from "../lib/queries";
+import type { QuoteResult } from "../types";
 
 interface OrderSummaryTotalsProps {
   slug: string;
+  quote?: QuoteResult | null;
+  quoteLoading?: boolean;
+  quoteError?: string | null;
+  shippingLabel?: string;
+  shippingPlaceholder?: string;
+  taxesIncluded?: boolean;
+  showTaxRow?: boolean;
 }
 
 /**
- * Shared discount code box and Tạm tính / Giảm giá / Tổng cộng summary rows
+ * Shared discount code box and summary rows (Tạm tính / Giảm giá / Phí vận chuyển / Thuế / Tổng cộng)
  * used on both CartPage and CheckoutPage.
  */
-export function OrderSummaryTotals({ slug }: OrderSummaryTotalsProps) {
+export function OrderSummaryTotals({
+  slug,
+  quote,
+  quoteLoading = false,
+  quoteError,
+  shippingLabel = "Phí vận chuyển",
+  shippingPlaceholder,
+  taxesIncluded = false,
+  showTaxRow = false,
+}: OrderSummaryTotalsProps) {
   const {
     subtotal,
     discount,
@@ -72,6 +89,10 @@ export function OrderSummaryTotals({ slug }: OrderSummaryTotalsProps) {
     setLocalError(null);
   };
 
+  const displaySubtotal = quote ? quote.subtotal : subtotal;
+  const displayDiscount = quote ? quote.discountTotal : discountTotal;
+  const displayTotal = quote ? quote.total : total;
+
   return (
     <div className="flex flex-col gap-[var(--space-3)]">
       <div className="flex flex-col gap-[var(--space-2)]">
@@ -122,7 +143,7 @@ export function OrderSummaryTotals({ slug }: OrderSummaryTotalsProps) {
         <div className="flex items-center justify-between gap-[var(--space-2)]">
           <span className="text-[var(--color-muted)]">Tạm tính</span>
           <span className="font-medium text-[var(--color-text)]">
-            {formatVnd(subtotal)}
+            {formatVnd(displaySubtotal)}
           </span>
         </div>
 
@@ -130,21 +151,65 @@ export function OrderSummaryTotals({ slug }: OrderSummaryTotalsProps) {
           <span className="text-[var(--color-muted)]">Giảm giá</span>
           <span
             className={
-              discountTotal > 0
+              displayDiscount > 0
                 ? "font-medium text-[var(--color-success)]"
                 : "font-medium text-[var(--color-muted)]"
             }
           >
-            {discountTotal > 0 ? `-${formatVnd(discountTotal)}` : formatVnd(0)}
+            {displayDiscount > 0
+              ? `-${formatVnd(displayDiscount)}`
+              : formatVnd(0)}
           </span>
         </div>
+
+        {(quote || quoteLoading || quoteError || shippingPlaceholder) && (
+          <div className="flex items-start justify-between gap-[var(--space-2)]">
+            <span className="text-[var(--color-muted)]">{shippingLabel}</span>
+            {quoteLoading ? (
+              <span className="text-right text-[var(--color-muted)]">
+                Đang tính...
+              </span>
+            ) : quoteError ? (
+              <span className="text-right text-[length:calc(var(--font-base)*0.857)] font-medium text-[var(--color-danger)]">
+                {quoteError}
+              </span>
+            ) : quote ? (
+              <span
+                className={
+                  quote.shippingTotal === 0
+                    ? "shrink-0 font-medium text-[var(--color-success)]"
+                    : "shrink-0 font-medium text-[var(--color-text)]"
+                }
+              >
+                {quote.shippingTotal === 0
+                  ? "Miễn phí"
+                  : formatVnd(quote.shippingTotal)}
+              </span>
+            ) : (
+              <span className="text-right text-[length:calc(var(--font-base)*0.857)] text-[var(--color-muted)]">
+                {shippingPlaceholder}
+              </span>
+            )}
+          </div>
+        )}
+
+        {(showTaxRow || Boolean(quote)) && (
+          <div className="flex items-center justify-between gap-[var(--space-2)]">
+            <span className="text-[var(--color-muted)]">
+              {taxesIncluded ? "Thuế (đã gồm)" : "Thuế"}
+            </span>
+            <span className="font-medium text-[var(--color-text)]">
+              {quote ? formatVnd(quote.taxTotal) : formatVnd(0)}
+            </span>
+          </div>
+        )}
 
         <div className="flex items-center justify-between gap-[var(--space-2)] border-t border-[var(--color-border)] pt-[var(--space-3)]">
           <span className="font-semibold text-[var(--color-text)]">
             Tổng cộng
           </span>
           <span className="font-semibold text-[length:var(--font-title)] text-[var(--color-text)]">
-            {formatVnd(total)}
+            {formatVnd(displayTotal)}
           </span>
         </div>
       </div>
