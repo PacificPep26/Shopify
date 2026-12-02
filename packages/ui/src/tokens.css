@@ -1,0 +1,31 @@
+/* Auto-generated from packages/ui/tokens.json via scripts/generate-tokens.mjs. Do not edit manually. */
+:root {
+  --color-bg: #f1f1f1;
+  --color-surface: #ffffff;
+  --color-sidebar: #1a1a1a;
+  --color-sidebar-text: #e3e3e3;
+  --color-text: #303030;
+  --color-muted: #616161;
+  --color-border: #e3e3e3;
+  --color-primary: #303030;
+  --color-primary-text: #ffffff;
+  --color-accent: #005bd3;
+  --color-success: #008060;
+  --color-warning: #b98900;
+  --color-danger: #d72c0d;
+  --font-family: Inter, system-ui, sans-serif;
+  --font-base: 14px;
+  --font-title: 20px;
+  --font-hero: 40px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --shadow-card: 0 1px 2px rgba(0,0,0,.08);
+}

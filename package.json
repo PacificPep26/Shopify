@@ -1,0 +1,15 @@
+{
+  "name": "shoptify",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm -w apps/api run dev",
+    "test": "npm -w apps/api test"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1"
+  }
+}

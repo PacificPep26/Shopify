@@ -1,0 +1,11 @@
+*.log
+*.tsbuildinfo
+.DS_Store
+.env
+apps/*/dist
+backups/
+dist
+e2e/mails.json
+node_modules
+shots/
+tsconfig.tsbuildinfo
