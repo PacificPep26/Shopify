@@ -154,7 +154,8 @@ export function StorefrontShell({ store, children }: StorefrontShellProps) {
           <div className="flex min-w-0 flex-1 items-center justify-center md:justify-start md:gap-[var(--space-4)] lg:gap-[var(--space-6)]">
             <Link
               to={`/${store.slug}`}
-              className="shrink-0 truncate font-semibold uppercase tracking-wider text-[length:var(--font-title)] text-[var(--color-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+              title={store.name}
+              className="min-w-0 truncate font-semibold uppercase tracking-wider text-[length:var(--font-title)] text-[var(--color-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
             >
               {store.name}
             </Link>

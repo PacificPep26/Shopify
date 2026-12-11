@@ -1,20 +1,27 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   ApiError,
   createOrder,
   fetchCollections,
   fetchPage,
   fetchProducts,
+  fetchProductsPage,
   fetchQuote,
   fetchStore,
   lookupOrder,
   unlockStore,
   validateDiscount,
-  type CreateOrderPayload,
+  type CreateOrderVars,
+  type StorefrontProductsPage,
   type ValidateDiscountPayload,
 } from "./api";
 import { setStoreToken } from "./storage";
-import type { OrderLookupPayload, QuotePayload } from "../types";
+import type { OrderLookupPayload, Product, QuotePayload } from "../types";
 
 const shouldRetry = (failureCount: number, error: unknown) => {
   if (
@@ -55,6 +62,45 @@ export function useProductsQuery(slug: string, enabled = true) {
     enabled: Boolean(slug) && enabled,
     retry: shouldRetry,
   });
+}
+
+export function useInfiniteProductsQuery(
+  slug: string,
+  limit = 48,
+  enabled = true
+) {
+  return useInfiniteQuery({
+    queryKey: ["shop", slug, "products", "paged", limit],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
+      fetchProductsPage(slug, { page: pageParam, limit }),
+    getNextPageParam: (lastPage, allPages) => {
+      const loaded = allPages.reduce((sum, p) => sum + p.items.length, 0);
+      if (loaded < lastPage.total && lastPage.items.length > 0) {
+        return lastPage.page + 1;
+      }
+      return undefined;
+    },
+    enabled: Boolean(slug) && enabled,
+    retry: shouldRetry,
+  });
+}
+
+export function flattenProductPages(
+  pages: StorefrontProductsPage[] | undefined
+): Product[] {
+  if (!pages?.length) return [];
+  const seen = new Set<string>();
+  const out: Product[] = [];
+  for (const page of pages) {
+    for (const product of page.items) {
+      if (!seen.has(product._id)) {
+        seen.add(product._id);
+        out.push(product);
+      }
+    }
+  }
+  return out;
 }
 
 export function useCollectionsQuery(slug: string, enabled = true) {
@@ -104,7 +150,7 @@ export function useValidateDiscountMutation(slug: string) {
 
 export function useCreateOrderMutation(slug: string) {
   return useMutation({
-    mutationFn: (payload: CreateOrderPayload) => createOrder(slug, payload),
+    mutationFn: (payload: CreateOrderVars) => createOrder(slug, payload),
   });
 }
 

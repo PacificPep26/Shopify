@@ -20,7 +20,7 @@ const call = async (path, { token, method = 'GET', body, headers = {} } = {}) =>
   const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...headers }, body: body && JSON.stringify(body) });
   return { status: r.status, json: await r.json().catch(() => null) };
 };
-async function signup(email) { return (await call('/auth/register', { method: 'POST', body: { email, password: 'secret1', storeName: 'Shop' } })).json; }
+async function signup(email) { return (await call('/auth/register', { method: 'POST', body: { email, password: 'secret123', storeName: 'Shop' } })).json; }
 const a = (p, m, b) => call(p, { token: A.token, method: m, body: b });
 const shopA = `/shop/${A ? '' : ''}`;
 const sp = (path, o = {}) => call(`/shop/${A.store.slug}${path}`, o);

@@ -1,14 +1,15 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, ResourceList, type TableColumn } from "@shoptify/ui";
+import { Badge, Button, ResourceList, type TableColumn, IllustrationDiscounts } from "@shoptify/ui";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { LoadedFilterNotice } from "../components/LoadedFilterNotice";
 import { api } from "../lib/api";
-import { formatVnd, getErrorMessage } from "../lib/format";
+import { formatNumber, formatVnd, getErrorMessage } from "../lib/format";
 import { viResourceListLabels } from "../lib/ui-labels";
 import type { Discount } from "../types";
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 25;
 
 export function DiscountsPage() {
   const navigate = useNavigate();
@@ -22,9 +23,12 @@ export function DiscountsPage() {
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
   const discountsQuery = useQuery({
-    queryKey: ["discounts"],
-    queryFn: api.getDiscounts,
+    queryKey: ["discounts", "page", page],
+    queryFn: () => api.getDiscountsPage({ page, limit: PAGE_SIZE }),
   });
+
+  const loadedDiscounts = discountsQuery.data?.items ?? [];
+  const total = discountsQuery.data?.total ?? loadedDiscounts.length;
 
   const toggleMutation = useMutation({
     mutationFn: ({ id, active }: { id: string; active: boolean }) =>
@@ -57,7 +61,7 @@ export function DiscountsPage() {
   });
 
   const filteredDiscounts = useMemo(() => {
-    const list = [...(discountsQuery.data ?? [])].reverse();
+    const list = [...loadedDiscounts].reverse();
     const keyword = search.trim().toLowerCase();
 
     return list.filter((discount) => {
@@ -67,14 +71,7 @@ export function DiscountsPage() {
       if (!keyword) return true;
       return discount.code.toLowerCase().includes(keyword);
     });
-  }, [discountsQuery.data, search, statusFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredDiscounts.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const pagedDiscounts = filteredDiscounts.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE
-  );
+  }, [loadedDiscounts, search, statusFilter]);
 
   const columns: TableColumn<Discount>[] = [
     {
@@ -201,72 +198,81 @@ export function DiscountsPage() {
 
   return (
     <>
-      <ResourceList<Discount>
-        title="Danh sách mã giảm giá"
-        subtitle="Quản lý mã khuyến mãi, điều kiện đơn tối thiểu và lượt sử dụng"
-        primaryAction={{
-          label: "Tạo mã giảm giá",
-          onClick: () => navigate("/discounts/new"),
-        }}
-        items={pagedDiscounts}
-        columns={columns}
-        rowKey="_id"
-        onRowClick={(discount) => navigate(`/discounts/${discount._id}`)}
-        searchValue={search}
-        onSearchChange={(value) => {
-          setSearch(value);
-          setPage(1);
-        }}
-        searchPlaceholder="Tìm theo mã giảm giá..."
-        filters={[
-          {
-            key: "status",
-            value: statusFilter,
-            onChange: (value) => {
-              setStatusFilter(value);
-              setPage(1);
+      <div className="flex flex-col gap-[var(--space-3)]">
+        <LoadedFilterNotice
+          loadedCount={loadedDiscounts.length}
+          total={total}
+          hasFilters={hasFilters}
+        />
+
+        <ResourceList<Discount>
+          title="Danh sách mã giảm giá"
+          subtitle="Quản lý mã khuyến mãi, điều kiện đơn tối thiểu và lượt sử dụng"
+          primaryAction={{
+            label: "Tạo mã giảm giá",
+            onClick: () => navigate("/discounts/new"),
+          }}
+          items={filteredDiscounts}
+          columns={columns}
+          rowKey="_id"
+          onRowClick={(discount) => navigate(`/discounts/${discount._id}`)}
+          searchValue={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Tìm theo mã giảm giá..."
+          filters={[
+            {
+              key: "status",
+              value: statusFilter,
+              onChange: setStatusFilter,
+              options: [
+                { label: "Tất cả trạng thái", value: "all" },
+                { label: "Đang bật", value: "active" },
+                { label: "Đã tắt", value: "inactive" },
+              ],
             },
-            options: [
-              { label: "Tất cả trạng thái", value: "all" },
-              { label: "Đang bật", value: "active" },
-              { label: "Đã tắt", value: "inactive" },
-            ],
-          },
-        ]}
-        page={currentPage}
-        pageSize={PAGE_SIZE}
-        total={filteredDiscounts.length}
-        onPageChange={setPage}
-        loading={discountsQuery.isPending}
-        error={
-          actionError ??
-          (discountsQuery.isError ? getErrorMessage(discountsQuery.error) : null)
-        }
-        onRetry={() => discountsQuery.refetch()}
-        labels={viResourceListLabels}
-        emptyState={{
-          title: hasFilters
-            ? "Không tìm thấy mã giảm giá phù hợp"
-            : "Chưa có mã giảm giá nào",
-          body: hasFilters
-            ? "Thử thay đổi từ khóa hoặc bộ lọc trạng thái."
-            : "Tạo mã giảm giá đầu tiên để khuyến khích khách hàng mua sắm.",
-          action: hasFilters
-            ? {
-                label: "Xóa bộ lọc",
-                variant: "secondary",
-                onClick: () => {
-                  setSearch("");
-                  setStatusFilter("all");
-                  setPage(1);
+          ]}
+          toolbarActions={
+            <Badge tone="neutral" className="whitespace-nowrap">
+              Tổng: {formatNumber(total)}
+            </Badge>
+          }
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={total}
+          onPageChange={setPage}
+          loading={discountsQuery.isPending}
+          error={
+            actionError ??
+            (discountsQuery.isError
+              ? getErrorMessage(discountsQuery.error)
+              : null)
+          }
+          onRetry={() => discountsQuery.refetch()}
+          labels={viResourceListLabels}
+          emptyState={{
+          illustration: hasFilters ? undefined : <IllustrationDiscounts />,
+            title: hasFilters
+              ? "Không tìm thấy mã giảm giá phù hợp"
+              : "Chưa có mã giảm giá nào",
+            body: hasFilters
+              ? "Thử thay đổi từ khóa hoặc bộ lọc trạng thái."
+              : "Tạo mã giảm giá đầu tiên để khuyến khích khách hàng mua sắm.",
+            action: hasFilters
+              ? {
+                  label: "Xóa bộ lọc",
+                  variant: "secondary",
+                  onClick: () => {
+                    setSearch("");
+                    setStatusFilter("all");
+                  },
+                }
+              : {
+                  label: "Tạo mã giảm giá",
+                  onClick: () => navigate("/discounts/new"),
                 },
-              }
-            : {
-                label: "Tạo mã giảm giá",
-                onClick: () => navigate("/discounts/new"),
-              },
-        }}
-      />
+          }}
+        />
+      </div>
 
       <ConfirmModal
         open={Boolean(deleteTarget)}

@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import { Store, Page, Order, Checkout } from './models.js';
 import { fold } from './pricing.js';
 import { rateLimit } from './limit.js';
+import { sendPage } from './paging.js';
 
 const handleOf = (s) => fold(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
 // Liên kết menu: đường dẫn nội bộ ("/collections") hoặc https. Chặn javascript:, data:, //host...
@@ -16,7 +17,7 @@ export function mountContent(api, shop, auth, wrap, SECRET) {
     const handle = handleOf(b.handle || title);
     return { title, handle, body: String(b.body || '').slice(0, 20000), published: b.published !== false };
   };
-  api.get('/pages', auth, wrap(async (q, s) => s.json(await Page.find({ storeId: q.storeId }).sort({ title: 1 }))));
+  api.get('/pages', auth, wrap(async (q, s) => sendPage(q, s, Page, { storeId: q.storeId }, { sort: { title: 1 } })));
   api.get('/pages/:id', auth, wrap(async (q, s) => { const d = await Page.findOne({ _id: q.params.id, storeId: q.storeId }); d ? s.json(d) : s.sendStatus(404); }));
   api.post('/pages', auth, wrap(async (q, s) => {
     const f = pageFields(q.body);

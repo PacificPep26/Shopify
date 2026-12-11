@@ -3,9 +3,11 @@ import { useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, ResourceList, type TableColumn } from "@shoptify/ui";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { LoadedFilterNotice } from "../components/LoadedFilterNotice";
 import { api } from "../lib/api";
 import {
   formatDateTime,
+  formatNumber,
   formatOrderCode,
   formatVnd,
   getDraftOrderStatusLabel,
@@ -14,7 +16,7 @@ import {
 import { viResourceListLabels } from "../lib/ui-labels";
 import type { DraftOrder, Product } from "../types";
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 25;
 
 function computeDraftSubtotal(
   draft: DraftOrder,
@@ -45,9 +47,12 @@ export function DraftOrdersPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const draftsQuery = useQuery({
-    queryKey: ["draft-orders"],
-    queryFn: api.getDraftOrders,
+    queryKey: ["draft-orders", "page", page],
+    queryFn: () => api.getDraftOrdersPage({ page, limit: PAGE_SIZE }),
   });
+
+  const loadedDrafts = draftsQuery.data?.items ?? [];
+  const total = draftsQuery.data?.total ?? loadedDrafts.length;
 
   const productsQuery = useQuery({
     queryKey: ["products"],
@@ -75,10 +80,9 @@ export function DraftOrdersPage() {
   });
 
   const filteredDrafts = useMemo(() => {
-    const list = draftsQuery.data ?? [];
     const keyword = search.trim().toLowerCase();
 
-    return list.filter((draft) => {
+    return loadedDrafts.filter((draft) => {
       const status = draft.status ?? "open";
       if (statusFilter !== "all" && status !== statusFilter) {
         return false;
@@ -93,14 +97,7 @@ export function DraftOrdersPage() {
         (draft.note ?? "").toLowerCase().includes(keyword)
       );
     });
-  }, [draftsQuery.data, search, statusFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredDrafts.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const pagedDrafts = filteredDrafts.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE
-  );
+  }, [loadedDrafts, search, statusFilter]);
 
   const columns: TableColumn<DraftOrder>[] = [
     {
@@ -230,73 +227,79 @@ export function DraftOrdersPage() {
 
   return (
     <>
-      <ResourceList<DraftOrder>
-        title="Đơn hàng nháp"
-        subtitle="Tạo đơn hộ khách qua chat, điện thoại và chuyển thành đơn hàng chính thức"
-        primaryAction={{
-          label: "Tạo đơn nháp",
-          onClick: () => navigate("/draft-orders/new"),
-        }}
-        items={pagedDrafts}
-        columns={columns}
-        rowKey="_id"
-        onRowClick={(draft) => navigate(`/draft-orders/${draft._id}`)}
-        searchValue={search}
-        onSearchChange={(value) => {
-          setSearch(value);
-          setPage(1);
-        }}
-        searchPlaceholder="Tìm theo mã nháp, khách hàng, ghi chú hoặc mã giảm giá..."
-        filters={[
-          {
-            key: "status",
-            label: "Trạng thái",
-            value: statusFilter,
-            onChange: (value) => {
-              setStatusFilter(value);
-              setPage(1);
+      <div className="flex flex-col gap-[var(--space-3)]">
+        <LoadedFilterNotice
+          loadedCount={loadedDrafts.length}
+          total={total}
+          hasFilters={hasFilters}
+        />
+
+        <ResourceList<DraftOrder>
+          title="Đơn hàng nháp"
+          subtitle="Tạo đơn hộ khách qua chat, điện thoại và chuyển thành đơn hàng chính thức"
+          primaryAction={{
+            label: "Tạo đơn nháp",
+            onClick: () => navigate("/draft-orders/new"),
+          }}
+          items={filteredDrafts}
+          columns={columns}
+          rowKey="_id"
+          onRowClick={(draft) => navigate(`/draft-orders/${draft._id}`)}
+          searchValue={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Tìm theo mã nháp, khách hàng, ghi chú hoặc mã giảm giá..."
+          filters={[
+            {
+              key: "status",
+              label: "Trạng thái",
+              value: statusFilter,
+              onChange: setStatusFilter,
+              options: [
+                { label: "Tất cả trạng thái", value: "all" },
+                { label: "Đang mở", value: "open" },
+                { label: "Đã tạo đơn", value: "completed" },
+              ],
             },
-            options: [
-              { label: "Tất cả trạng thái", value: "all" },
-              { label: "Đang mở", value: "open" },
-              { label: "Đã tạo đơn", value: "completed" },
-            ],
-          },
-        ]}
-        page={currentPage}
-        pageSize={PAGE_SIZE}
-        total={filteredDrafts.length}
-        onPageChange={setPage}
-        loading={draftsQuery.isPending}
-        error={
-          deleteError ??
-          (draftsQuery.isError ? getErrorMessage(draftsQuery.error) : null)
-        }
-        onRetry={() => draftsQuery.refetch()}
-        labels={viResourceListLabels}
-        emptyState={{
-          title: hasFilters
-            ? "Không tìm thấy đơn nháp phù hợp"
-            : "Chưa có đơn hàng nháp nào",
-          body: hasFilters
-            ? "Thử thay đổi từ khóa tìm kiếm hoặc bộ lọc trạng thái."
-            : "Tạo đơn nháp khi khách đặt hàng qua tin nhắn hoặc điện thoại.",
-          action: hasFilters
-            ? {
-                label: "Xóa bộ lọc",
-                variant: "secondary",
-                onClick: () => {
-                  setSearch("");
-                  setStatusFilter("all");
-                  setPage(1);
+          ]}
+          toolbarActions={
+            <Badge tone="neutral" className="whitespace-nowrap">
+              Tổng: {formatNumber(total)}
+            </Badge>
+          }
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={total}
+          onPageChange={setPage}
+          loading={draftsQuery.isPending}
+          error={
+            deleteError ??
+            (draftsQuery.isError ? getErrorMessage(draftsQuery.error) : null)
+          }
+          onRetry={() => draftsQuery.refetch()}
+          labels={viResourceListLabels}
+          emptyState={{
+            title: hasFilters
+              ? "Không tìm thấy đơn nháp phù hợp"
+              : "Chưa có đơn hàng nháp nào",
+            body: hasFilters
+              ? "Thử thay đổi từ khóa tìm kiếm hoặc bộ lọc trạng thái."
+              : "Tạo đơn nháp khi khách đặt hàng qua tin nhắn hoặc điện thoại.",
+            action: hasFilters
+              ? {
+                  label: "Xóa bộ lọc",
+                  variant: "secondary",
+                  onClick: () => {
+                    setSearch("");
+                    setStatusFilter("all");
+                  },
+                }
+              : {
+                  label: "Tạo đơn nháp",
+                  onClick: () => navigate("/draft-orders/new"),
                 },
-              }
-            : {
-                label: "Tạo đơn nháp",
-                onClick: () => navigate("/draft-orders/new"),
-              },
-        }}
-      />
+          }}
+        />
+      </div>
 
       <ConfirmModal
         open={Boolean(deleteTarget)}

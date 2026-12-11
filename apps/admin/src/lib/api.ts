@@ -30,6 +30,12 @@ import type {
   MeResponse,
   Order,
   OrderPatchPayload,
+  PageResult,
+  PlatformAuditItem,
+  PlatformOrgDetail,
+  PlatformOrgsResponse,
+  PlatformSetSubscriptionPayload,
+  PlatformStatsResponse,
   Product,
   ProductPayload,
   ResetPasswordPayload,
@@ -39,7 +45,12 @@ import type {
   StorePasswordStatus,
   StoreSettings,
   StoreTheme,
+  SubscriptionInfo,
   SwitchStoreResponse,
+  TwoFactorEnableResponse,
+  TwoFactorReauthPayload,
+  TwoFactorSetupResponse,
+  TwoFactorVerifyPayload,
   UpdateStaffPayload,
   UpdateStorePasswordPayload,
   UploadResponse,
@@ -48,16 +59,26 @@ import { clearAuth, getToken } from "./auth";
 
 export class ApiError extends Error {
   status: number;
+  suspended?: boolean;
+  twoFactorSetupRequired?: boolean;
 
-  constructor(status: number, message: string) {
+  constructor(
+    status: number,
+    message: string,
+    options?: { suspended?: boolean; twoFactorSetupRequired?: boolean }
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.suspended = options?.suspended;
+    this.twoFactorSetupRequired = options?.twoFactorSetupRequired;
   }
 }
 
 let onUnauthorizedHandler: (() => void) | null = null;
 let onPaymentRequiredHandler: ((message: string) => void) | null = null;
+let onSuspendedHandler: ((message: string) => void) | null = null;
+let onTwoFactorRequiredHandler: ((message: string) => void) | null = null;
 
 export function registerUnauthorizedHandler(handler: () => void): () => void {
   onUnauthorizedHandler = handler;
@@ -75,6 +96,28 @@ export function registerPaymentRequiredHandler(
   return () => {
     if (onPaymentRequiredHandler === handler) {
       onPaymentRequiredHandler = null;
+    }
+  };
+}
+
+export function registerSuspendedHandler(
+  handler: (message: string) => void
+): () => void {
+  onSuspendedHandler = handler;
+  return () => {
+    if (onSuspendedHandler === handler) {
+      onSuspendedHandler = null;
+    }
+  };
+}
+
+export function registerTwoFactorRequiredHandler(
+  handler: (message: string) => void
+): () => void {
+  onTwoFactorRequiredHandler = handler;
+  return () => {
+    if (onTwoFactorRequiredHandler === handler) {
+      onTwoFactorRequiredHandler = null;
     }
   };
 }
@@ -110,6 +153,7 @@ function translateApiError(rawError: string | undefined, status: number): string
 function isPublicAuthPath(path: string): boolean {
   return (
     path.startsWith("/auth/login") ||
+    path.startsWith("/auth/2fa/verify") ||
     path.startsWith("/auth/register") ||
     path.startsWith("/auth/accept-invite") ||
     path.startsWith("/auth/forgot") ||
@@ -117,33 +161,66 @@ function isPublicAuthPath(path: string): boolean {
   );
 }
 
+function isTwoFactorReauthPath(path: string): boolean {
+  return (
+    path.startsWith("/auth/2fa/disable") ||
+    path.startsWith("/auth/2fa/recovery-codes")
+  );
+}
+
+function triggerUnauthorized(): never {
+  clearAuth();
+  if (onUnauthorizedHandler) {
+    onUnauthorizedHandler();
+  } else if (typeof window !== "undefined") {
+    window.location.replace("/login");
+  }
+  throw new ApiError(401, translateApiError("unauthorized", 401));
+}
+
 async function handleApiResponse<T>(
   response: Response,
   path: string
 ): Promise<T> {
-  if (response.status === 401 && !isPublicAuthPath(path)) {
-    clearAuth();
-    if (onUnauthorizedHandler) {
-      onUnauthorizedHandler();
-    } else if (typeof window !== "undefined") {
-      window.location.replace("/login");
-    }
-    throw new ApiError(401, translateApiError("unauthorized", 401));
+  if (response.status === 401 && !isPublicAuthPath(path) && !isTwoFactorReauthPath(path)) {
+    triggerUnauthorized();
   }
 
   if (!response.ok) {
     let rawError: string | undefined;
+    let suspended = false;
+    let twoFactorSetupRequired = false;
     try {
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json()) as {
+        error?: string;
+        suspended?: boolean;
+        twoFactorSetupRequired?: boolean;
+      };
       rawError = payload?.error;
+      suspended = payload?.suspended === true;
+      twoFactorSetupRequired = payload?.twoFactorSetupRequired === true;
     } catch {
       rawError = undefined;
     }
+
+    if (response.status === 401 && isTwoFactorReauthPath(path) && (!rawError || rawError === "unauthorized")) {
+      triggerUnauthorized();
+    }
+
     const message = translateApiError(rawError, response.status);
     if (response.status === 402) {
       onPaymentRequiredHandler?.(message);
     }
-    throw new ApiError(response.status, message);
+    if (response.status === 403 && suspended) {
+      onSuspendedHandler?.(message);
+    }
+    if (response.status === 403 && twoFactorSetupRequired) {
+      onTwoFactorRequiredHandler?.(message);
+    }
+    throw new ApiError(response.status, message, {
+      suspended,
+      twoFactorSetupRequired,
+    });
   }
 
   if (response.status === 204) {
@@ -153,10 +230,10 @@ async function handleApiResponse<T>(
   return (await response.json()) as T;
 }
 
-export async function apiFetch<T>(
+async function performApiFetch(
   path: string,
   init: RequestInit = {}
-): Promise<T> {
+): Promise<Response> {
   const token = getToken();
   const headers = new Headers(init.headers);
 
@@ -168,12 +245,42 @@ export async function apiFetch<T>(
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const response = await fetch(`/api${path}`, {
+  return fetch(`/api${path}`, {
     ...init,
     headers,
   });
+}
 
+export async function apiFetch<T>(
+  path: string,
+  init: RequestInit = {}
+): Promise<T> {
+  const response = await performApiFetch(path, init);
   return handleApiResponse<T>(response, path);
+}
+
+export async function apiFetchPage<T>(
+  path: string,
+  params: { page?: number; limit?: number } = {}
+): Promise<PageResult<T>> {
+  const query = new URLSearchParams();
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  const fullPath = `${path}${qs ? `?${qs}` : ""}`;
+  const response = await performApiFetch(fullPath);
+  const items = await handleApiResponse<T[]>(response, fullPath);
+  const rawTotal = response.headers.get("X-Total-Count");
+  const parsedTotal = rawTotal != null ? Number(rawTotal) : NaN;
+  const total = Number.isFinite(parsedTotal) ? parsedTotal : items.length;
+  const parsedPage = Number(response.headers.get("X-Page"));
+  const parsedLimit = Number(response.headers.get("X-Limit"));
+  return {
+    items,
+    total,
+    page: Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : params.page ?? 1,
+    limit: Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : params.limit ?? items.length,
+  };
 }
 
 export async function apiUploadImage(file: File): Promise<UploadResponse> {
@@ -235,6 +342,46 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
+  verifyTwoFactor: (body: TwoFactorVerifyPayload) =>
+    apiFetch<AuthLoginResponse>("/auth/2fa/verify", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  setupTwoFactor: () =>
+    apiFetch<TwoFactorSetupResponse>("/auth/2fa/setup", {
+      method: "POST",
+    }),
+
+  enableTwoFactor: (code: string) =>
+    apiFetch<TwoFactorEnableResponse>("/auth/2fa/enable", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    }),
+
+  disableTwoFactor: (body: TwoFactorReauthPayload) =>
+    apiFetch<{ enabled: boolean }>("/auth/2fa/disable", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  regenerateRecoveryCodes: (body: TwoFactorReauthPayload) =>
+    apiFetch<{ recoveryCodes: string[] }>("/auth/2fa/recovery-codes", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  logoutAll: () =>
+    apiFetch<void>("/auth/logout-all", {
+      method: "POST",
+    }),
+
+  updateOrgTwoFactorPolicy: (required: boolean) =>
+    apiFetch<{ require2fa: boolean }>("/org/2fa-policy", {
+      method: "PUT",
+      body: JSON.stringify({ required }),
+    }),
+
   getMe: () => apiFetch<MeResponse>("/me"),
 
   switchStore: (storeId: string) =>
@@ -293,6 +440,8 @@ export const api = {
   uploadImage: apiUploadImage,
 
   getProducts: () => apiFetch<Product[]>("/products"),
+  getProductsPage: (params?: { page?: number; limit?: number }) =>
+    apiFetchPage<Product>("/products", params),
   getProduct: (id: string) => apiFetch<Product>(`/products/${id}`),
   createProduct: (body: ProductPayload) =>
     apiFetch<Product>("/products", {
@@ -310,6 +459,8 @@ export const api = {
     }),
 
   getCollections: () => apiFetch<Collection[]>("/collections"),
+  getCollectionsPage: (params?: { page?: number; limit?: number }) =>
+    apiFetchPage<Collection>("/collections", params),
   getCollection: (id: string) => apiFetch<Collection>(`/collections/${id}`),
   createCollection: (body: CollectionPayload) =>
     apiFetch<Collection>("/collections", {
@@ -327,6 +478,8 @@ export const api = {
     }),
 
   getDiscounts: () => apiFetch<Discount[]>("/discounts"),
+  getDiscountsPage: (params?: { page?: number; limit?: number }) =>
+    apiFetchPage<Discount>("/discounts", params),
   getDiscount: (id: string) => apiFetch<Discount>(`/discounts/${id}`),
   createDiscount: (body: DiscountPayload) =>
     apiFetch<Discount>("/discounts", {
@@ -344,6 +497,8 @@ export const api = {
     }),
 
   getOrders: () => apiFetch<Order[]>("/orders"),
+  getOrdersPage: (params?: { page?: number; limit?: number }) =>
+    apiFetchPage<Order>("/orders", params),
   getOrder: (id: string) => apiFetch<Order>(`/orders/${id}`),
   markOrderPaid: (id: string) =>
     apiFetch<Order>(`/orders/${id}/mark-paid`, {
@@ -384,8 +539,12 @@ export const api = {
     }),
 
   getCustomers: () => apiFetch<Customer[]>("/customers"),
+  getCustomersPage: (params?: { page?: number; limit?: number }) =>
+    apiFetchPage<Customer>("/customers", params),
 
   getDraftOrders: () => apiFetch<DraftOrder[]>("/draft-orders"),
+  getDraftOrdersPage: (params?: { page?: number; limit?: number }) =>
+    apiFetchPage<DraftOrder>("/draft-orders", params),
   getDraftOrder: (id: string) => apiFetch<DraftOrder>(`/draft-orders/${id}`),
   createDraftOrder: (body: DraftOrderPayload) =>
     apiFetch<DraftOrder>("/draft-orders", {
@@ -409,6 +568,8 @@ export const api = {
 
   getAbandonedCheckouts: () =>
     apiFetch<AbandonedCheckout[]>("/abandoned-checkouts"),
+  getAbandonedCheckoutsPage: (params?: { page?: number; limit?: number }) =>
+    apiFetchPage<AbandonedCheckout>("/abandoned-checkouts", params),
 
   getSettings: () => apiFetch<StoreSettings>("/settings"),
   updateSettings: (body: StoreSettings) =>
@@ -425,6 +586,8 @@ export const api = {
     }),
 
   getPages: () => apiFetch<ContentPage[]>("/pages"),
+  getPagesPage: (params?: { page?: number; limit?: number }) =>
+    apiFetchPage<ContentPage>("/pages", params),
   getPage: (id: string) => apiFetch<ContentPage>(`/pages/${id}`),
   createPage: (body: ContentPagePayload) =>
     apiFetch<ContentPage>("/pages", {
@@ -457,4 +620,56 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(body),
     }),
+
+  getPlatformStats: () => apiFetch<PlatformStatsResponse>("/platform/stats"),
+
+  getPlatformOrgs: (params?: {
+    q?: string;
+    page?: number;
+    limit?: number;
+    suspended?: boolean;
+  }) => {
+    const query = new URLSearchParams();
+    if (params?.q?.trim()) query.set("q", params.q.trim());
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.limit) query.set("limit", String(params.limit));
+    if (params?.suspended) query.set("suspended", "1");
+    const qs = query.toString();
+    return apiFetch<PlatformOrgsResponse>(
+      `/platform/orgs${qs ? `?${qs}` : ""}`
+    );
+  },
+
+  getPlatformOrg: (id: string) =>
+    apiFetch<PlatformOrgDetail>(`/platform/orgs/${id}`),
+
+  suspendPlatformOrg: (id: string, reason: string) =>
+    apiFetch<{ suspendedAt: string }>(`/platform/orgs/${id}/suspend`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+
+  unsuspendPlatformOrg: (id: string) =>
+    apiFetch<{ suspendedAt: null }>(`/platform/orgs/${id}/unsuspend`, {
+      method: "POST",
+    }),
+
+  setPlatformOrgSubscription: (
+    id: string,
+    body: PlatformSetSubscriptionPayload
+  ) =>
+    apiFetch<SubscriptionInfo>(`/platform/orgs/${id}/subscription`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+
+  getPlatformAudit: (params?: { orgId?: string; limit?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.orgId?.trim()) query.set("orgId", params.orgId.trim());
+    if (params?.limit) query.set("limit", String(params.limit));
+    const qs = query.toString();
+    return apiFetch<PlatformAuditItem[]>(
+      `/platform/audit${qs ? `?${qs}` : ""}`
+    );
+  },
 };

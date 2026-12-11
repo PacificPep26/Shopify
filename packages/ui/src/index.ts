@@ -67,3 +67,5 @@ export {
 
 export { cn } from "./utils/cn";
 export { VN_PROVINCES } from "./provinces";
+export { Logo, LogoMark } from "./components/Logo";
+export { IllustrationOrders, IllustrationProducts, IllustrationDiscounts, ImagePlaceholder } from "./components/Illustrations";

@@ -7,6 +7,7 @@ Nền tảng thương mại điện tử đa cửa hàng kiểu Shopify: admin c
 - `apps/admin`: React + Vite, quản lý sản phẩm, đơn, giảm giá, cài đặt, giao diện.
 - `apps/storefront`: React + Vite, cửa hàng cho khách theo `/<slug>`.
 - `packages/ui`: design system dùng chung (token trong `tokens.json`, mobile-first).
+- `docs/DESIGN.md`: bảng màu, độ tương phản, hình và nhận diện.
 - `docs/`: hợp đồng UI (`UI_CONTRACT.md`), kế hoạch (`PLAN.md`), nghiên cứu Shopify (`research/`).
 
 ## Chạy khi phát triển
@@ -29,6 +30,8 @@ node e2e/flow4.mjs   # duyệt mọi trang admin (1280 và 375), đơn nháp, t�
 node e2e/flow5.mjs   # gói, nhân viên, AI, tra cứu đơn
 node e2e/flow6.mjs   # upload ảnh
 node e2e/flow7.mjs   # quên/đặt lại/đổi mật khẩu
+node e2e/flow9.mjs   # 2FA (bật, đăng nhập hai bước, mã khôi phục), quản trị nền tảng (khóa/mở khóa)
+node e2e/design.mjs  # thẩm mỹ: logo, favicon, trang trống có hình, ảnh thay thế, viền ô nhập, tên dài không đè nút
 node e2e/flow8.mjs   # giai đoạn 1: khu vực ship, chuyển khoản + QR, trang nội dung, menu, mật khẩu cửa hàng, giỏ bỏ dở, phân tích
 ```
 

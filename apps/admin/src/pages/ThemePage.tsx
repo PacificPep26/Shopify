@@ -259,7 +259,7 @@ export function ThemePage() {
         <div className="flex flex-col gap-[var(--space-4)]">
           <Input
             label="Tiêu đề chính"
-            placeholder="Ví dụ: Bộ sưu tập mắt kính mới"
+            placeholder="Ví dụ: Bộ sưu tập mới"
             value={form.heroTitle}
             onChange={(e) => updateField("heroTitle", e.target.value)}
           />

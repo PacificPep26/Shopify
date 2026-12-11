@@ -24,7 +24,7 @@ test("tokens.css matches tokens.json and includes --color-*, --radius-*, --space
 test("components use only CSS variables and contain no hardcoded colors or font sizes", () => {
   const componentsDir = resolve(pkgRoot, "src", "components");
   const files = readdirSync(componentsDir).filter((f) => f.endsWith(".tsx"));
-  assert.equal(files.length, 12);
+  assert.equal(files.length, 14); // 12 thành phần trong hợp đồng + Logo, Illustrations (hình trang trí, vẫn bị kiểm không gõ tay màu)
 
   const forbiddenPatterns = [
     /#[0-9a-fA-F]{3,8}\b/,

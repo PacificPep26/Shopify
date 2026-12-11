@@ -5,6 +5,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createApp } from '../src/app.js';
 process.env.BILLING_ENABLED = '1'; // các test này kiểm luồng thu phí
 import { validateSpec } from '../src/ai.js';
+import { contrast } from '../src/theme.js';
 
 delete process.env.ANTHROPIC_API_KEY;
 process.env.AI_DAILY = '3';
@@ -31,7 +32,7 @@ const call = async (path, { token, method = 'GET', body } = {}) => {
   const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, body: body && JSON.stringify(body) });
   return { status: r.status, json: await r.json().catch(() => null) };
 };
-const signup = (email) => call('/auth/register', { method: 'POST', body: { email, password: 'secret1', storeName: 'Shop' } }).then((r) => r.json);
+const signup = (email) => call('/auth/register', { method: 'POST', body: { email, password: 'secret123', storeName: 'Shop' } }).then((r) => r.json);
 const as = (token) => (path, method, body) => call(path, { token, method, body });
 
 test('validateSpec: chặn màu độc hại, giá sai, bộ sưu tập ảo; làm sạch chuỗi, bỏ ảnh, cắt số lượng', () => {
@@ -56,10 +57,28 @@ test('validateSpec: chặn màu độc hại, giá sai, bộ sưu tập ảo; l�
   assert.ok(!/[<>]/.test(t));
 });
 
+test('bảng màu AI hơi nhạt được tự làm đậm đủ tương phản và báo đã chỉnh; bảng màu tốt giữ nguyên', () => {
+  const withColors = (c) => { const g = good(); g.theme.colors = { ...g.theme.colors, ...c }; return validateSpec(g); };
+  const ratio = (a, b) => contrast(a, b);
+  const fixedText = withColors({ text: '#bbbbbb' });
+  assert.ok(fixedText.spec && fixedText.spec.theme.adjusted.includes('text'));
+  const c = fixedText.spec.theme.colors;
+  assert.ok(ratio(c.text, c.bg) >= 4.5 && ratio(c.text, c.surface) >= 4.5, 'chữ sau chỉnh phải đọc được');
+  const fixedBtn = withColors({ primary: '#ffd54a' }); // nút chính quá sáng cho chữ trắng
+  assert.ok(ratio(fixedBtn.spec.theme.colors.primary, '#ffffff') >= 4.5); assert.ok(fixedBtn.spec.theme.adjusted.includes('primary'));
+  const red = withColors({ accent: '#e63946' }); // đỏ phổ biến, khoảng 4:1
+  assert.ok(ratio(red.spec.theme.colors.accent, red.spec.theme.colors.surface) >= 4.5); assert.deepEqual(red.spec.theme.adjusted, ['accent']);
+  assert.match(red.spec.theme.colors.accent, /^#[0-9a-f]{6}$/); // vẫn là mã hợp lệ
+  const dark = withColors({ bg: '#111111', surface: '#1b1b1b', text: '#444444' }); // nền tối: chữ phải sáng lên, không tối đi
+  assert.ok(ratio(dark.spec.theme.colors.text, '#111111') >= 4.5 && ratio(dark.spec.theme.colors.text, '#1b1b1b') >= 4.5);
+  const keep = withColors({ primary: '#1d3557', accent: '#005bd3', text: '#222222' });
+  assert.deepEqual(keep.spec.theme.adjusted, []); assert.equal(keep.spec.theme.colors.primary, '#1d3557'); // đã đạt thì không đổi
+});
+
 test('không có khóa API thì 501, không gọi ra ngoài', async () => {
   const s2 = createApp().listen(0); // nhà cung cấp mặc định
   const b2 = `http://localhost:${s2.address().port}/api`;
-  const o = await fetch(b2 + '/auth/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'nokey@t.com', password: 'secret1', storeName: 'S' }) }).then((r) => r.json());
+  const o = await fetch(b2 + '/auth/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'nokey@t.com', password: 'secret123', storeName: 'S' }) }).then((r) => r.json());
   const r = await fetch(b2 + '/ai/generate-store', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${o.token}` }, body: JSON.stringify({ brief: 'cửa hàng kính' }) });
   assert.equal(r.status, 501);
   s2.close();

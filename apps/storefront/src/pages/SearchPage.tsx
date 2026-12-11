@@ -3,9 +3,14 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { Badge, Button, Card, EmptyState, Input } from "@shoptify/ui";
 import { ProductCard } from "../components/ProductCard";
 import { ErrorState, LoadingGrid } from "../components/StateViews";
-import { useProductsQuery } from "../lib/queries";
+import {
+  flattenProductPages,
+  useInfiniteProductsQuery,
+} from "../lib/queries";
 import { usePageSeo } from "../lib/seo";
 import { useStore } from "./StoreLayout";
+
+const STOREFRONT_PAGE_SIZE = 48;
 
 export function SearchPage() {
   const store = useStore();
@@ -14,7 +19,19 @@ export function SearchPage() {
   const queryParam = searchParams.get("q") ?? "";
   const [inputValue, setInputValue] = useState(queryParam);
 
-  const productsQuery = useProductsQuery(store.slug);
+  const productsQuery = useInfiniteProductsQuery(
+    store.slug,
+    STOREFRONT_PAGE_SIZE
+  );
+
+  const products = useMemo(
+    () => flattenProductPages(productsQuery.data?.pages),
+    [productsQuery.data?.pages]
+  );
+  const lastPage =
+    productsQuery.data?.pages[productsQuery.data.pages.length - 1];
+  const totalProducts = lastPage?.total ?? products.length;
+  const hasMoreProducts = Boolean(productsQuery.hasNextPage);
 
   useEffect(() => {
     setInputValue(queryParam);
@@ -33,7 +50,7 @@ export function SearchPage() {
 
   const filteredProducts = useMemo(() => {
     if (!needle) return [];
-    return (productsQuery.data ?? []).filter((product) => {
+    return products.filter((product) => {
       const inTitle = product.title.toLowerCase().includes(needle);
       const inDescription = (product.description ?? "")
         .toLowerCase()
@@ -43,7 +60,7 @@ export function SearchPage() {
       );
       return inTitle || inDescription || inTags;
     });
-  }, [productsQuery.data, needle]);
+  }, [products, needle]);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -103,6 +120,26 @@ export function SearchPage() {
             Tìm kiếm
           </Button>
         </form>
+
+        {needle && hasMoreProducts && !productsQuery.isLoading && !productsQuery.isError && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-[var(--space-2)] rounded-[var(--radius-md)] border border-[color-mix(in_srgb,var(--color-warning)_30%,transparent)] bg-[color-mix(in_srgb,var(--color-warning)_10%,var(--color-surface))] px-[var(--space-4)] py-[var(--space-2)] text-[length:var(--font-base)] text-[var(--color-text)]"
+          >
+            <span>
+              Đang tìm trong <strong>{products.length}</strong> /{" "}
+              <strong>{totalProducts}</strong> sản phẩm đã tải.
+            </span>
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={productsQuery.isFetchingNextPage}
+              onClick={() => void productsQuery.fetchNextPage()}
+            >
+              Xem thêm
+            </Button>
+          </div>
+        )}
       </header>
 
       {productsQuery.isLoading ? (

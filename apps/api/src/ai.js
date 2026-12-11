@@ -4,6 +4,7 @@ import { AiDraft, Store, Collection, Product } from './models.js';
 import { requireAdmin } from './tenancy.js';
 import { planOf } from './org.js';
 import { rateLimit } from './limit.js';
+import { fixPalette } from './theme.js';
 
 const SKILL = fs.readFileSync(fileURLToPath(new URL('../skills/store-builder/SKILL.md', import.meta.url)), 'utf8');
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -29,6 +30,8 @@ export function validateSpec(raw) {
   if (!raw || typeof raw !== 'object') return { error: 'AI trả dữ liệu rỗng' };
   const colors = {};
   for (const k of COLOR_KEYS) { const v = raw.theme?.colors?.[k]; if (v != null) { if (!HEX.test(v)) return { error: `màu ${k} không hợp lệ` }; colors[k] = v.toLowerCase(); } }
+  const fixed = fixPalette(colors); // làm đậm màu hơi nhạt thay vì bỏ cả kết quả AI
+  if (fixed.problems.length) return { error: `bảng màu khó đọc: ${fixed.problems.join('; ')}` };
   const collections = (Array.isArray(raw.collections) ? raw.collections : []).slice(0, 6).map((c) => ({ title: str(c?.title, 60) })).filter((c) => c.title);
   if (!collections.length) return { error: 'thiếu bộ sưu tập' };
   const names = new Set(collections.map((c) => c.title));
@@ -45,7 +48,7 @@ export function validateSpec(raw) {
     products.push({ title, description: str(p.description, 500), collection: p.collection, tags: (Array.isArray(p.tags) ? p.tags : []).slice(0, 8).map((t) => str(t, 30)).filter(Boolean), variants });
   }
   if (!products.length) return { error: 'thiếu sản phẩm' };
-  return { spec: { theme: { colors, hero: { title: str(raw.theme?.hero?.title, 60) || 'Chào mừng', subtitle: str(raw.theme?.hero?.subtitle, 120) } }, collections, products } };
+  return { spec: { theme: { colors: fixed.colors, adjusted: fixed.adjusted, hero: { title: str(raw.theme?.hero?.title, 60) || 'Chào mừng', subtitle: str(raw.theme?.hero?.subtitle, 120) } }, collections, products } };
 }
 
 // Nhà cung cấp mặc định: Claude API qua HTTP (không cần SDK). Trả đầu vào của tool_use hoặc ném lỗi.

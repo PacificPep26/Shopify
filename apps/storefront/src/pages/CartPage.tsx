@@ -180,7 +180,7 @@ export function CartPage() {
         <Card>
           <EmptyState
             title="Giỏ hàng đang trống"
-            body="Hãy chọn mẫu kính phù hợp với phong cách của bạn."
+            body="Hãy chọn sản phẩm phù hợp với bạn."
             action={{
               label: "Tiếp tục mua sắm",
               onClick: () => navigate(`/${store.slug}`),

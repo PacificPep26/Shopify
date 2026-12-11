@@ -1,13 +1,19 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Button, Modal, ResourceList, type TableColumn } from "@shoptify/ui";
+import { Badge, Button, Modal, ResourceList, type TableColumn } from "@shoptify/ui";
+import { LoadedFilterNotice } from "../components/LoadedFilterNotice";
 import { api } from "../lib/api";
-import { formatDateTime, formatVnd, getErrorMessage } from "../lib/format";
+import {
+  formatDateTime,
+  formatNumber,
+  formatVnd,
+  getErrorMessage,
+} from "../lib/format";
 import { viResourceListLabels } from "../lib/ui-labels";
 import type { AbandonedCheckout, Product } from "../types";
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 25;
 
 export function AbandonedCheckoutsPage() {
   const navigate = useNavigate();
@@ -16,9 +22,13 @@ export function AbandonedCheckoutsPage() {
   const [selected, setSelected] = useState<AbandonedCheckout | null>(null);
 
   const checkoutsQuery = useQuery({
-    queryKey: ["abandoned-checkouts"],
-    queryFn: api.getAbandonedCheckouts,
+    queryKey: ["abandoned-checkouts", "page", page],
+    queryFn: () =>
+      api.getAbandonedCheckoutsPage({ page, limit: PAGE_SIZE }),
   });
+
+  const loadedCheckouts = checkoutsQuery.data?.items ?? [];
+  const total = checkoutsQuery.data?.total ?? loadedCheckouts.length;
 
   const productsQuery = useQuery({
     queryKey: ["products"],
@@ -34,25 +44,14 @@ export function AbandonedCheckoutsPage() {
   }, [productsQuery.data]);
 
   const filteredCheckouts = useMemo(() => {
-    const list = checkoutsQuery.data ?? [];
     const keyword = search.trim().toLowerCase();
-    if (!keyword) return list;
-    return list.filter(
+    if (!keyword) return loadedCheckouts;
+    return loadedCheckouts.filter(
       (checkout) =>
         checkout.email.toLowerCase().includes(keyword) ||
         (checkout.customer?.name ?? "").toLowerCase().includes(keyword)
     );
-  }, [checkoutsQuery.data, search]);
-
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredCheckouts.length / PAGE_SIZE)
-  );
-  const currentPage = Math.min(page, totalPages);
-  const pagedCheckouts = filteredCheckouts.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE
-  );
+  }, [loadedCheckouts, search]);
 
   const columns: TableColumn<AbandonedCheckout>[] = [
     {
@@ -117,60 +116,67 @@ export function AbandonedCheckoutsPage() {
 
   return (
     <>
-      <ResourceList<AbandonedCheckout>
-        title="Giỏ hàng bỏ dở"
-        subtitle="Danh sách khách hàng đã nhập email thanh toán nhưng chưa hoàn tất đơn"
-        primaryAction={{
-          label: "Làm mới",
-          variant: "secondary",
-          loading: checkoutsQuery.isFetching,
-          onClick: () => checkoutsQuery.refetch(),
-        }}
-        items={pagedCheckouts}
-        columns={columns}
-        rowKey="_id"
-        onRowClick={(checkout) => setSelected(checkout)}
-        searchValue={search}
-        onSearchChange={(value) => {
-          setSearch(value);
-          setPage(1);
-        }}
-        searchPlaceholder="Tìm theo email hoặc tên khách hàng..."
-        page={currentPage}
-        pageSize={PAGE_SIZE}
-        total={filteredCheckouts.length}
-        onPageChange={setPage}
-        loading={checkoutsQuery.isPending}
-        error={
-          checkoutsQuery.isError
-            ? getErrorMessage(checkoutsQuery.error)
-            : null
-        }
-        onRetry={() => checkoutsQuery.refetch()}
-        labels={viResourceListLabels}
-        emptyState={{
-          title: hasSearch
-            ? "Không tìm thấy giỏ bỏ dở phù hợp"
-            : "Chưa có giỏ hàng bỏ dở nào",
-          body: hasSearch
-            ? "Thử tìm bằng địa chỉ email hoặc tên khách hàng khác."
-            : "Khi khách để lại email ở bước thanh toán mà chưa đặt hàng, thông tin sẽ hiển thị tại đây.",
-          action: hasSearch
-            ? {
-                label: "Xóa tìm kiếm",
-                variant: "secondary",
-                onClick: () => {
-                  setSearch("");
-                  setPage(1);
+      <div className="flex flex-col gap-[var(--space-3)]">
+        <LoadedFilterNotice
+          loadedCount={loadedCheckouts.length}
+          total={total}
+          hasFilters={hasSearch}
+        />
+
+        <ResourceList<AbandonedCheckout>
+          title="Giỏ hàng bỏ dở"
+          subtitle="Danh sách khách hàng đã nhập email thanh toán nhưng chưa hoàn tất đơn"
+          primaryAction={{
+            label: "Làm mới",
+            variant: "secondary",
+            loading: checkoutsQuery.isFetching,
+            onClick: () => checkoutsQuery.refetch(),
+          }}
+          items={filteredCheckouts}
+          columns={columns}
+          rowKey="_id"
+          onRowClick={(checkout) => setSelected(checkout)}
+          searchValue={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Tìm theo email hoặc tên khách hàng..."
+          toolbarActions={
+            <Badge tone="neutral" className="whitespace-nowrap">
+              Tổng: {formatNumber(total)}
+            </Badge>
+          }
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={total}
+          onPageChange={setPage}
+          loading={checkoutsQuery.isPending}
+          error={
+            checkoutsQuery.isError
+              ? getErrorMessage(checkoutsQuery.error)
+              : null
+          }
+          onRetry={() => checkoutsQuery.refetch()}
+          labels={viResourceListLabels}
+          emptyState={{
+            title: hasSearch
+              ? "Không tìm thấy giỏ bỏ dở phù hợp"
+              : "Chưa có giỏ hàng bỏ dở nào",
+            body: hasSearch
+              ? "Thử tìm bằng địa chỉ email hoặc tên khách hàng khác."
+              : "Khi khách để lại email ở bước thanh toán mà chưa đặt hàng, thông tin sẽ hiển thị tại đây.",
+            action: hasSearch
+              ? {
+                  label: "Xóa tìm kiếm",
+                  variant: "secondary",
+                  onClick: () => setSearch(""),
+                }
+              : {
+                  label: "Xem đơn hàng",
+                  variant: "secondary",
+                  onClick: () => navigate("/orders"),
                 },
-              }
-            : {
-                label: "Xem đơn hàng",
-                variant: "secondary",
-                onClick: () => navigate("/orders"),
-              },
-        }}
-      />
+          }}
+        />
+      </div>
 
       <Modal
         open={Boolean(selected)}

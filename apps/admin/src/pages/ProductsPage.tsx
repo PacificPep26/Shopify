@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, ResourceList, type TableColumn } from "@shoptify/ui";
+import { Badge, Button, ResourceList, type TableColumn, IllustrationProducts } from "@shoptify/ui";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { LoadedFilterNotice } from "../components/LoadedFilterNotice";
 import { api } from "../lib/api";
 import {
+  formatNumber,
   formatVnd,
   getErrorMessage,
   getProductInventorySummary,
@@ -13,7 +15,7 @@ import {
 import { viResourceListLabels } from "../lib/ui-labels";
 import type { Product } from "../types";
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 25;
 
 export function ProductsPage() {
   const navigate = useNavigate();
@@ -26,9 +28,12 @@ export function ProductsPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const productsQuery = useQuery({
-    queryKey: ["products"],
-    queryFn: api.getProducts,
+    queryKey: ["products", "page", page],
+    queryFn: () => api.getProductsPage({ page, limit: PAGE_SIZE }),
   });
+
+  const loadedProducts = productsQuery.data?.items ?? [];
+  const total = productsQuery.data?.total ?? loadedProducts.length;
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.deleteProduct(id),
@@ -43,10 +48,9 @@ export function ProductsPage() {
   });
 
   const filteredProducts = useMemo(() => {
-    const list = productsQuery.data ?? [];
     const keyword = search.trim().toLowerCase();
 
-    return list.filter((product) => {
+    return loadedProducts.filter((product) => {
       if (statusFilter === "out_of_stock") {
         const inv = getProductInventorySummary(product);
         if (!inv.hasAnyOutOfStock) return false;
@@ -70,14 +74,7 @@ export function ProductsPage() {
         matchesVariant
       );
     });
-  }, [productsQuery.data, search, statusFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const pagedProducts = filteredProducts.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE
-  );
+  }, [loadedProducts, search, statusFilter]);
 
   const columns: TableColumn<Product>[] = [
     {
@@ -217,73 +214,80 @@ export function ProductsPage() {
 
   return (
     <>
-      <ResourceList<Product>
-        title="Danh sách sản phẩm"
-        subtitle="Quản lý thông tin, biến thể, tồn kho và trạng thái hiển thị"
-        primaryAction={{
-          label: "Thêm sản phẩm",
-          onClick: () => navigate("/products/new"),
-        }}
-        items={pagedProducts}
-        columns={columns}
-        rowKey="_id"
-        onRowClick={(product) => navigate(`/products/${product._id}`)}
-        searchValue={search}
-        onSearchChange={(value) => {
-          setSearch(value);
-          setPage(1);
-        }}
-        searchPlaceholder="Tìm theo tên, mô tả, biến thể hoặc SKU..."
-        filters={[
-          {
-            key: "status",
-            value: statusFilter,
-            onChange: (value) => {
-              setStatusFilter(value);
-              setPage(1);
+      <div className="flex flex-col gap-[var(--space-3)]">
+        <LoadedFilterNotice
+          loadedCount={loadedProducts.length}
+          total={total}
+          hasFilters={hasFilters}
+        />
+
+        <ResourceList<Product>
+          title="Danh sách sản phẩm"
+          subtitle="Quản lý thông tin, biến thể, tồn kho và trạng thái hiển thị"
+          primaryAction={{
+            label: "Thêm sản phẩm",
+            onClick: () => navigate("/products/new"),
+          }}
+          items={filteredProducts}
+          columns={columns}
+          rowKey="_id"
+          onRowClick={(product) => navigate(`/products/${product._id}`)}
+          searchValue={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Tìm theo tên, mô tả, biến thể hoặc SKU..."
+          filters={[
+            {
+              key: "status",
+              value: statusFilter,
+              onChange: setStatusFilter,
+              options: [
+                { label: "Tất cả trạng thái", value: "all" },
+                { label: "Đang bán", value: "active" },
+                { label: "Bản nháp", value: "draft" },
+                { label: "Hết hàng / sắp hết", value: "out_of_stock" },
+              ],
             },
-            options: [
-              { label: "Tất cả trạng thái", value: "all" },
-              { label: "Đang bán", value: "active" },
-              { label: "Bản nháp", value: "draft" },
-              { label: "Hết hàng / sắp hết", value: "out_of_stock" },
-            ],
-          },
-        ]}
-        page={currentPage}
-        pageSize={PAGE_SIZE}
-        total={filteredProducts.length}
-        onPageChange={setPage}
-        loading={productsQuery.isPending}
-        error={
-          deleteError ??
-          (productsQuery.isError ? getErrorMessage(productsQuery.error) : null)
-        }
-        onRetry={() => productsQuery.refetch()}
-        labels={viResourceListLabels}
-        emptyState={{
-          title: hasFilters
-            ? "Không tìm thấy sản phẩm phù hợp"
-            : "Chưa có sản phẩm nào",
-          body: hasFilters
-            ? "Thử thay đổi từ khóa tìm kiếm hoặc bộ lọc trạng thái."
-            : "Bắt đầu bằng cách tạo sản phẩm đầu tiên cho cửa hàng của bạn.",
-          action: hasFilters
-            ? {
-                label: "Xóa bộ lọc",
-                variant: "secondary",
-                onClick: () => {
-                  setSearch("");
-                  setStatusFilter("all");
-                  setPage(1);
+          ]}
+          toolbarActions={
+            <Badge tone="neutral" className="whitespace-nowrap">
+              Tổng: {formatNumber(total)}
+            </Badge>
+          }
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={total}
+          onPageChange={setPage}
+          loading={productsQuery.isPending}
+          error={
+            deleteError ??
+            (productsQuery.isError ? getErrorMessage(productsQuery.error) : null)
+          }
+          onRetry={() => productsQuery.refetch()}
+          labels={viResourceListLabels}
+          emptyState={{
+          illustration: hasFilters ? undefined : <IllustrationProducts />,
+            title: hasFilters
+              ? "Không tìm thấy sản phẩm phù hợp"
+              : "Chưa có sản phẩm nào",
+            body: hasFilters
+              ? "Thử thay đổi từ khóa tìm kiếm hoặc bộ lọc trạng thái."
+              : "Bắt đầu bằng cách tạo sản phẩm đầu tiên cho cửa hàng của bạn.",
+            action: hasFilters
+              ? {
+                  label: "Xóa bộ lọc",
+                  variant: "secondary",
+                  onClick: () => {
+                    setSearch("");
+                    setStatusFilter("all");
+                  },
+                }
+              : {
+                  label: "Thêm sản phẩm",
+                  onClick: () => navigate("/products/new"),
                 },
-              }
-            : {
-                label: "Thêm sản phẩm",
-                onClick: () => navigate("/products/new"),
-              },
-        }}
-      />
+          }}
+        />
+      </div>
 
       <ConfirmModal
         open={Boolean(deleteTarget)}

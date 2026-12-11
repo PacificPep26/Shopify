@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Badge, Button, ResourceList, type TableColumn } from "@shoptify/ui";
+import { Badge, Button, ResourceList, type TableColumn, IllustrationOrders } from "@shoptify/ui";
+import { LoadedFilterNotice } from "../components/LoadedFilterNotice";
 import { api } from "../lib/api";
 import {
+  formatNumber,
   formatOrderCode,
   formatVnd,
   getErrorMessage,
@@ -15,7 +17,7 @@ import {
 import { viResourceListLabels } from "../lib/ui-labels";
 import type { Order } from "../types";
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 25;
 
 export function OrdersPage() {
   const navigate = useNavigate();
@@ -26,12 +28,15 @@ export function OrdersPage() {
   const [page, setPage] = useState(1);
 
   const ordersQuery = useQuery({
-    queryKey: ["orders"],
-    queryFn: api.getOrders,
+    queryKey: ["orders", "page", page],
+    queryFn: () => api.getOrdersPage({ page, limit: PAGE_SIZE }),
   });
 
+  const loadedOrders = ordersQuery.data?.items ?? [];
+  const total = ordersQuery.data?.total ?? loadedOrders.length;
+
   const filteredOrders = useMemo(() => {
-    const list = [...(ordersQuery.data ?? [])].sort(
+    const list = [...loadedOrders].sort(
       (a, b) => (b.number ?? 0) - (a.number ?? 0)
     );
     const keyword = search.trim().toLowerCase();
@@ -82,19 +87,12 @@ export function OrdersPage() {
       );
     });
   }, [
-    ordersQuery.data,
+    loadedOrders,
     search,
     financialFilter,
     fulfillmentFilter,
     lifecycleFilter,
   ]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const pagedOrders = filteredOrders.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE
-  );
 
   const columns: TableColumn<Order>[] = [
     {
@@ -211,96 +209,97 @@ export function OrdersPage() {
     lifecycleFilter !== "all";
 
   return (
-    <ResourceList<Order>
-      title="Danh sách đơn hàng"
-      subtitle="Theo dõi thanh toán, giao hàng và doanh thu từ khách hàng"
-      items={pagedOrders}
-      columns={columns}
-      rowKey="_id"
-      onRowClick={(order) => navigate(`/orders/${order._id}`)}
-      searchValue={search}
-      onSearchChange={(value) => {
-        setSearch(value);
-        setPage(1);
-      }}
-      searchPlaceholder="Tìm theo #mã đơn, mã giảm giá, thẻ, tên hoặc email..."
-      filters={[
-        {
-          key: "financial",
-          label: "Thanh toán",
-          value: financialFilter,
-          onChange: (value) => {
-            setFinancialFilter(value);
-            setPage(1);
+    <div className="flex flex-col gap-[var(--space-3)]">
+      <LoadedFilterNotice
+        loadedCount={loadedOrders.length}
+        total={total}
+        hasFilters={hasFilters}
+      />
+
+      <ResourceList<Order>
+        title="Danh sách đơn hàng"
+        subtitle="Theo dõi thanh toán, giao hàng và doanh thu từ khách hàng"
+        items={filteredOrders}
+        columns={columns}
+        rowKey="_id"
+        onRowClick={(order) => navigate(`/orders/${order._id}`)}
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Tìm theo #mã đơn, mã giảm giá, thẻ, tên hoặc email..."
+        filters={[
+          {
+            key: "financial",
+            label: "Thanh toán",
+            value: financialFilter,
+            onChange: setFinancialFilter,
+            options: [
+              { label: "Tất cả thanh toán", value: "all" },
+              { label: "Chờ thanh toán", value: "pending" },
+              { label: "Đã thanh toán", value: "paid" },
+              { label: "Hoàn một phần", value: "partially_refunded" },
+              { label: "Đã hoàn tiền", value: "refunded" },
+            ],
           },
-          options: [
-            { label: "Tất cả thanh toán", value: "all" },
-            { label: "Chờ thanh toán", value: "pending" },
-            { label: "Đã thanh toán", value: "paid" },
-            { label: "Hoàn một phần", value: "partially_refunded" },
-            { label: "Đã hoàn tiền", value: "refunded" },
-          ],
-        },
-        {
-          key: "fulfillment",
-          label: "Giao hàng",
-          value: fulfillmentFilter,
-          onChange: (value) => {
-            setFulfillmentFilter(value);
-            setPage(1);
+          {
+            key: "fulfillment",
+            label: "Giao hàng",
+            value: fulfillmentFilter,
+            onChange: setFulfillmentFilter,
+            options: [
+              { label: "Tất cả giao hàng", value: "all" },
+              { label: "Chưa giao", value: "unfulfilled" },
+              { label: "Giao một phần", value: "partially_fulfilled" },
+              { label: "Đã giao", value: "fulfilled" },
+            ],
           },
-          options: [
-            { label: "Tất cả giao hàng", value: "all" },
-            { label: "Chưa giao", value: "unfulfilled" },
-            { label: "Giao một phần", value: "partially_fulfilled" },
-            { label: "Đã giao", value: "fulfilled" },
-          ],
-        },
-        {
-          key: "lifecycle",
-          label: "Tình trạng",
-          value: lifecycleFilter,
-          onChange: (value) => {
-            setLifecycleFilter(value);
-            setPage(1);
+          {
+            key: "lifecycle",
+            label: "Tình trạng",
+            value: lifecycleFilter,
+            onChange: setLifecycleFilter,
+            options: [
+              { label: "Tất cả tình trạng", value: "all" },
+              { label: "Đang mở", value: "open" },
+              { label: "Đã lưu trữ", value: "closed" },
+              { label: "Đã hủy", value: "cancelled" },
+            ],
           },
-          options: [
-            { label: "Tất cả tình trạng", value: "all" },
-            { label: "Đang mở", value: "open" },
-            { label: "Đã lưu trữ", value: "closed" },
-            { label: "Đã hủy", value: "cancelled" },
-          ],
-        },
-      ]}
-      page={currentPage}
-      pageSize={PAGE_SIZE}
-      total={filteredOrders.length}
-      onPageChange={setPage}
-      loading={ordersQuery.isPending}
-      error={ordersQuery.isError ? getErrorMessage(ordersQuery.error) : null}
-      onRetry={() => ordersQuery.refetch()}
-      labels={viResourceListLabels}
-      emptyState={{
-        title: hasFilters
-          ? "Không tìm thấy đơn hàng phù hợp"
-          : "Chưa có đơn hàng nào",
-        body: hasFilters
-          ? "Thử thay đổi từ khóa tìm kiếm hoặc bộ lọc trạng thái."
-          : "Đơn hàng mới từ cửa hàng sẽ xuất hiện tại đây.",
-        action: hasFilters
-          ? {
-              label: "Xóa bộ lọc",
-              variant: "secondary",
-              onClick: () => {
-                setSearch("");
-                setFinancialFilter("all");
-                setFulfillmentFilter("all");
-                setLifecycleFilter("all");
-                setPage(1);
-              },
-            }
-          : undefined,
-      }}
-    />
+        ]}
+        toolbarActions={
+          <Badge tone="neutral" className="whitespace-nowrap">
+            Tổng: {formatNumber(total)}
+          </Badge>
+        }
+        page={page}
+        pageSize={PAGE_SIZE}
+        total={total}
+        onPageChange={setPage}
+        loading={ordersQuery.isPending}
+        error={ordersQuery.isError ? getErrorMessage(ordersQuery.error) : null}
+        onRetry={() => ordersQuery.refetch()}
+        labels={viResourceListLabels}
+        emptyState={{
+          illustration: hasFilters ? undefined : <IllustrationOrders />,
+          title: hasFilters
+            ? "Không tìm thấy đơn hàng phù hợp"
+            : "Chưa có đơn hàng nào",
+          body: hasFilters
+            ? "Thử thay đổi từ khóa tìm kiếm hoặc bộ lọc trạng thái."
+            : "Đơn hàng mới từ cửa hàng sẽ xuất hiện tại đây.",
+          action: hasFilters
+            ? {
+                label: "Xóa bộ lọc",
+                variant: "secondary",
+                onClick: () => {
+                  setSearch("");
+                  setFinancialFilter("all");
+                  setFulfillmentFilter("all");
+                  setLifecycleFilter("all");
+                },
+              }
+            : undefined,
+        }}
+      />
+    </div>
   );
 }

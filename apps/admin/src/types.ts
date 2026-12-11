@@ -347,9 +347,48 @@ export interface Customer {
   email: string;
 }
 
-export interface AuthLoginResponse {
+export interface AuthLoginSuccessResponse {
   token: string;
   stores?: StoreSummary[];
+  twoFactorRequired?: false;
+}
+
+export interface AuthLoginTwoFactorResponse {
+  twoFactorRequired: true;
+  challenge: string;
+}
+
+export type AuthLoginResponse =
+  | AuthLoginSuccessResponse
+  | AuthLoginTwoFactorResponse;
+
+export interface TwoFactorVerifyPayload {
+  challenge: string;
+  code?: string;
+  recoveryCode?: string;
+}
+
+export interface TwoFactorSetupResponse {
+  secret: string;
+  otpauthUrl: string;
+}
+
+export interface TwoFactorEnableResponse {
+  enabled: boolean;
+  recoveryCodes: string[];
+}
+
+export interface TwoFactorReauthPayload {
+  password: string;
+  code?: string;
+  recoveryCode?: string;
+}
+
+export interface PageResult<T> {
+  items: T[];
+  total: number;
+  page: number;
+  limit: number;
 }
 
 export interface AuthRegisterResponse {
@@ -404,6 +443,13 @@ export interface SubscriptionInfo {
   currentPeriodEnd?: string;
 }
 
+export type PlatformPlanKey = "free" | "trial" | "basic" | "pro" | "business";
+export type PlatformSubscriptionStatus =
+  | "active"
+  | "trialing"
+  | "past_due"
+  | "canceled";
+
 export interface MeResponse {
   user: {
     _id?: string;
@@ -424,6 +470,12 @@ export interface MeResponse {
   active: boolean;
   /** false = nền tảng đang miễn phí, ẩn mọi thứ liên quan thanh toán */
   billingEnabled?: boolean;
+  /** true = quản trị nền tảng (chủ Shoptify) */
+  platformAdmin?: boolean;
+  /** true = tài khoản đã bật xác thực 2 lớp */
+  twoFactorEnabled?: boolean;
+  /** true = tổ chức bắt buộc mọi thành viên bật 2FA */
+  require2fa?: boolean;
 }
 
 export interface SwitchStoreResponse {
@@ -621,4 +673,94 @@ export interface AbandonedCheckout {
   recoveredOrderId?: string | null;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface PlatformSubscriptionCount {
+  plan: string;
+  status: string;
+  count: number;
+}
+
+export interface PlatformSignupPoint {
+  date: string;
+  organizations: number;
+}
+
+export interface PlatformTopStore {
+  storeId: string;
+  name?: string;
+  slug?: string;
+  revenue: number;
+  orders: number;
+}
+
+export interface PlatformStatsResponse {
+  totals: {
+    organizations: number;
+    stores: number;
+    users: number;
+    orders: number;
+    gmv: number;
+  };
+  last30d: {
+    orders: number;
+    gmv: number;
+  };
+  subscriptions: PlatformSubscriptionCount[];
+  signupsByDay: PlatformSignupPoint[];
+  topStores: PlatformTopStore[];
+}
+
+export interface PlatformOrgSummary {
+  _id: string;
+  name: string;
+  createdAt: string;
+  suspendedAt: string | null;
+  suspendReason: string | null;
+  owner: {
+    email?: string;
+    name?: string;
+  } | null;
+  memberCount: number;
+  stores: StoreSummary[];
+  subscription: SubscriptionInfo | null;
+}
+
+export interface PlatformOrgsResponse {
+  items: PlatformOrgSummary[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface PlatformOrgMember {
+  role: UserRole | string;
+  email?: string;
+}
+
+export interface PlatformOrgDetail extends PlatformOrgSummary {
+  members: PlatformOrgMember[];
+  last30d: {
+    revenue: number;
+    orders: number;
+  };
+}
+
+export interface PlatformSetSubscriptionPayload {
+  planKey: PlatformPlanKey;
+  status: PlatformSubscriptionStatus;
+  trialEndsAt?: string;
+  currentPeriodEnd?: string;
+}
+
+export type PlatformAuditAction = "suspend" | "unsuspend" | "set-subscription";
+
+export interface PlatformAuditItem {
+  _id: string;
+  adminId?: string;
+  adminEmail: string;
+  action: PlatformAuditAction | string;
+  orgId: string;
+  detail?: Record<string, unknown>;
+  at: string;
 }

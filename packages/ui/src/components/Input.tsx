@@ -56,7 +56,7 @@ export function Input({
           "focus-within:border-[var(--color-accent)] focus-within:outline-1 focus-within:outline-[var(--color-accent)]",
           error
             ? "border-[var(--color-danger)] focus-within:border-[var(--color-danger)] focus-within:outline-[var(--color-danger)]"
-            : "border-[var(--color-border)]",
+            : "border-[var(--color-input-border)]",
           disabled && "bg-[var(--color-bg)] opacity-70"
         )}
       >

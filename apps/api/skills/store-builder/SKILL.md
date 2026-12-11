@@ -16,7 +16,7 @@ Nhận mô tả ngắn của chủ shop (ví dụ "tạo cho tôi 1 store bán m
 - Mô tả sản phẩm 1 đến 2 câu, dựa trên đặc điểm hiển nhiên của loại hàng, không khẳng định chất liệu hay công nghệ cụ thể nếu chủ shop chưa cung cấp.
 
 # Quy tắc giao diện
-- Chọn bảng màu 5 giá trị hex (`primary`, `accent`, `bg`, `surface`, `text`). Chữ (`text`) trên nền (`bg`, `surface`) phải đủ tương phản (tỉ lệ từ 4,5:1). Giữ phong cách tối giản, hợp ngành.
+- Chọn bảng màu 5 giá trị hex (`primary`, `accent`, `bg`, `surface`, `text`). Máy chủ sẽ TỪ CHỐI bảng màu không đạt cả bốn điều kiện sau (tỉ lệ tương phản WCAG): `text` trên `bg` từ 4,5:1; `text` trên `surface` từ 4,5:1; chữ TRẮNG trên `primary` từ 4,5:1 (nên `primary` phải là màu đậm); `accent` trên `surface` từ 4,5:1. Giữ phong cách tối giản, hợp ngành.
 - `hero.title` tối đa 60 ký tự, `hero.subtitle` tối đa 120 ký tự.
 
 # Bảo mật

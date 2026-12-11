@@ -1,5 +1,6 @@
 import { Order, Product, Store } from './models.js';
 import { notify } from './mail.js';
+import { sendPage } from './paging.js';
 
 const ev = (type, message) => ({ type, message, at: new Date() });
 const unitsLeft = (it) => it.qty - it.fulfilledQty;
@@ -23,7 +24,8 @@ export function mountOrders(api, auth, wrap) {
   const posInt = (v) => Number.isInteger(v) && v > 0;
   const save = (o, s, status = 200) => o.save().then((d) => s.status(status).json(d));
 
-  api.get('/orders', auth, wrap(async (q, s) => s.json(await Order.find({ storeId: q.storeId }).sort({ number: -1 }))));
+  // Danh sách không kèm timeline/giao hàng/hoàn tiền (nặng); xem chi tiết đơn để có đủ.
+  api.get('/orders', auth, wrap(async (q, s) => sendPage(q, s, Order, { storeId: q.storeId }, { sort: { number: -1 }, select: '-events -fulfillments -refunds' })));
   api.get('/orders/:id', auth, wrap(async (q, s) => { const d = await Order.findOne({ _id: q.params.id, storeId: q.storeId }); d ? s.json(d) : s.sendStatus(404); }));
 
   api.post('/orders/:id/mark-paid', auth, wrap(async (q, s) => {

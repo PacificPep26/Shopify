@@ -21,7 +21,7 @@ const call = async (path, { token, method = 'GET', body } = {}) => {
 };
 const post = (p, body, token) => call(p, { method: 'POST', body, token });
 const tick = () => new Promise((r) => setTimeout(r, 40));
-const signup = (email) => post('/auth/register', { email, password: 'secret1', storeName: 'S' }).then((r) => r.json);
+const signup = (email) => post('/auth/register', { email, password: 'secret123', storeName: 'S' }).then((r) => r.json);
 
 test('quên mật khẩu: luôn 200 (không lộ email), chỉ gửi mail khi tài khoản có thật', async () => {
   sent.length = 0;
@@ -46,7 +46,7 @@ test('đặt lại mật khẩu: dùng một lần, mật khẩu cũ hết hiệ
   assert.equal((await post('/auth/reset', { token: tok, password: 'newpass1' })).status, 200);
   assert.equal((await post('/auth/reset', { token: tok, password: 'another1' })).status, 400); // đã dùng
   assert.equal((await call('/products', { token: o.token })).status, 401); // phiên cũ chết
-  assert.equal((await post('/auth/login', { email: 'pw2@t.com', password: 'secret1' })).status, 401);
+  assert.equal((await post('/auth/login', { email: 'pw2@t.com', password: 'secret123' })).status, 401);
   const nl = await post('/auth/login', { email: 'pw2@t.com', password: 'newpass1' });
   assert.equal(nl.status, 200);
   assert.equal((await call('/products', { token: nl.json.token })).status, 200);
@@ -63,11 +63,11 @@ test('liên kết hết hạn bị từ chối', async () => {
 
 test('đổi mật khẩu: cần mật khẩu cũ đúng; phiên này nhận token mới, phiên khác bị đăng xuất', async () => {
   const o = await signup('pw4@t.com');
-  const other = (await post('/auth/login', { email: 'pw4@t.com', password: 'secret1' })).json; // một phiên khác
+  const other = (await post('/auth/login', { email: 'pw4@t.com', password: 'secret123' })).json; // một phiên khác
   assert.equal((await post('/auth/change-password', { oldPassword: 'sai', newPassword: 'newpass1' }, o.token)).status, 400);
-  assert.equal((await post('/auth/change-password', { oldPassword: 'secret1', newPassword: '1' }, o.token)).status, 400);
-  assert.equal((await post('/auth/change-password', { oldPassword: 'secret1', newPassword: 'newpass1' })).status, 401); // phải đăng nhập
-  const r = await post('/auth/change-password', { oldPassword: 'secret1', newPassword: 'newpass1' }, o.token);
+  assert.equal((await post('/auth/change-password', { oldPassword: 'secret123', newPassword: '1' }, o.token)).status, 400);
+  assert.equal((await post('/auth/change-password', { oldPassword: 'secret123', newPassword: 'newpass1' })).status, 401); // phải đăng nhập
+  const r = await post('/auth/change-password', { oldPassword: 'secret123', newPassword: 'newpass1' }, o.token);
   assert.equal(r.status, 200);
   assert.equal((await call('/products', { token: r.json.token })).status, 200);
   assert.equal((await call('/products', { token: o.token })).status, 401);

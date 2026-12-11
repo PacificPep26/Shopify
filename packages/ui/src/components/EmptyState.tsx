@@ -15,6 +15,8 @@ export interface EmptyStateProps {
   action?: EmptyStateAction | ReactNode;
   secondaryAction?: EmptyStateAction | ReactNode;
   icon?: ReactNode;
+  /** Hình minh họa lớn (ví dụ IllustrationOrders). Dùng thay cho icon khi muốn trang trống có hình. */
+  illustration?: ReactNode;
   className?: string;
 }
 
@@ -34,6 +36,7 @@ export function EmptyState({
   action,
   secondaryAction,
   icon,
+  illustration,
   className,
 }: EmptyStateProps) {
   const renderAction = (
@@ -62,7 +65,8 @@ export function EmptyState({
         className
       )}
     >
-      {icon != null && (
+      {illustration != null && <div className="mb-[var(--space-2)]">{illustration}</div>}
+      {icon != null && illustration == null && (
         <div className="mb-[var(--space-3)] flex h-[var(--space-8)] w-[var(--space-8)] items-center justify-center rounded-[var(--radius-pill)] bg-[var(--color-bg)] text-[var(--color-muted)]">
           {icon}
         </div>

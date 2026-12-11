@@ -289,7 +289,7 @@ export function ProductDetailPage() {
             </h2>
             <p className="whitespace-pre-line leading-relaxed text-[length:var(--font-base)] text-[var(--color-muted)]">
               {product.description?.trim() ||
-                "Thiết kế gọng kính tối giản, nhẹ và thoải mái khi đeo cả ngày."}
+                "Chưa có mô tả cho sản phẩm này."}
             </p>
           </div>
 

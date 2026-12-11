@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Button, Card, Input } from "@shoptify/ui";
+import { Button, Card, Input, LogoMark } from "@shoptify/ui";
 import { api } from "../lib/api";
 import { isAuthenticated, setStoredUser, setToken } from "../lib/auth";
 import { getErrorMessage } from "../lib/format";
+import { PASSWORD_HINT, validatePassword } from "../lib/password";
 
 export function RegisterPage() {
   const navigate = useNavigate();
@@ -42,8 +43,9 @@ export function RegisterPage() {
       return;
     }
 
-    if (password.length < 6) {
-      setValidationError("Mật khẩu cần có ít nhất 6 ký tự.");
+    const passwordErr = validatePassword(password);
+    if (passwordErr) {
+      setValidationError(passwordErr);
       return;
     }
 
@@ -64,7 +66,10 @@ export function RegisterPage() {
       <div className="w-full max-w-md">
         <div className="mb-[var(--space-6)] text-center">
           <h1 className="font-semibold text-[length:var(--font-title)] text-[var(--color-text)]">
-            Shoptify Quản trị
+            <span className="inline-flex items-center justify-center gap-[var(--space-2)]">
+              <LogoMark className="h-[1.1em]" />
+              Shoptify Quản trị
+            </span>
           </h1>
           <p className="mt-[var(--space-1)] text-[length:var(--font-base)] text-[var(--color-muted)]">
             Tạo cửa hàng trực tuyến mới trong vài giây
@@ -101,7 +106,7 @@ export function RegisterPage() {
             <Input
               label="Tên cửa hàng"
               type="text"
-              placeholder="Ví dụ: Tiệm Kính Sài Gòn"
+              placeholder="Ví dụ: Cửa hàng Sài Gòn"
               value={storeName}
               onChange={(e) => setStoreName(e.target.value)}
               required
@@ -121,7 +126,8 @@ export function RegisterPage() {
               label="Mật khẩu"
               type="password"
               autoComplete="new-password"
-              placeholder="Tối thiểu 6 ký tự"
+              placeholder={PASSWORD_HINT}
+              hint={PASSWORD_HINT}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required

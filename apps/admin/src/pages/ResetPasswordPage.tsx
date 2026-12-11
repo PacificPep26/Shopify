@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Button, Card, EmptyState, Input } from "@shoptify/ui";
 import { api } from "../lib/api";
 import { getErrorMessage } from "../lib/format";
+import { PASSWORD_HINT, validatePassword } from "../lib/password";
 
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
@@ -42,8 +43,9 @@ export function ResetPasswordPage() {
     setConfirmError(null);
 
     let hasError = false;
-    if (newPassword.length < 6) {
-      setPasswordError("Mật khẩu mới phải có ít nhất 6 ký tự.");
+    const passwordErr = validatePassword(newPassword, "Mật khẩu mới");
+    if (passwordErr) {
+      setPasswordError(passwordErr);
       hasError = true;
     }
     if (newPassword !== confirmPassword) {
@@ -73,7 +75,7 @@ export function ResetPasswordPage() {
 
         <Card
           title="Đặt lại mật khẩu"
-          subtitle="Nhập mật khẩu mới từ 6 ký tự trở lên"
+          subtitle="Nhập mật khẩu mới từ 8 ký tự trở lên"
           padding="lg"
         >
           {!token ? (
@@ -135,7 +137,8 @@ export function ResetPasswordPage() {
                 label="Mật khẩu mới"
                 type="password"
                 autoComplete="new-password"
-                placeholder="Từ 6 ký tự trở lên"
+                placeholder={PASSWORD_HINT}
+                hint={PASSWORD_HINT}
                 value={newPassword}
                 error={passwordError ?? undefined}
                 disabled={resetMutation.isPending}

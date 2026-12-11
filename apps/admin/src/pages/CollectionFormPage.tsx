@@ -165,7 +165,7 @@ export function CollectionFormPage() {
           <div className="flex flex-col gap-[var(--space-4)]">
             <Input
               label="Tên bộ sưu tập"
-              placeholder="Ví dụ: Kính râm mùa hè"
+              placeholder="Ví dụ: Bộ sưu tập mùa hè"
               value={form.title}
               onChange={(e) => updateField("title", e.target.value)}
               required

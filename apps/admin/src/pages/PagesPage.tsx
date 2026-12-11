@@ -3,12 +3,13 @@ import { useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, ResourceList, type TableColumn } from "@shoptify/ui";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { LoadedFilterNotice } from "../components/LoadedFilterNotice";
 import { ApiError, api } from "../lib/api";
-import { formatDateTime, getErrorMessage } from "../lib/format";
+import { formatDateTime, formatNumber, getErrorMessage } from "../lib/format";
 import { viResourceListLabels } from "../lib/ui-labels";
 import type { ContentPage, ContentPagePayload } from "../types";
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 25;
 
 const SAMPLE_PAGES: ContentPagePayload[] = [
   {
@@ -68,9 +69,12 @@ export function PagesPage() {
   const [sampleNotice, setSampleNotice] = useState<string | null>(null);
 
   const pagesQuery = useQuery({
-    queryKey: ["pages"],
-    queryFn: api.getPages,
+    queryKey: ["pages", "page", page],
+    queryFn: () => api.getPagesPage({ page, limit: PAGE_SIZE }),
   });
+
+  const loadedPages = pagesQuery.data?.items ?? [];
+  const total = pagesQuery.data?.total ?? loadedPages.length;
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.deletePage(id),
@@ -126,9 +130,8 @@ export function PagesPage() {
   });
 
   const filteredPages = useMemo(() => {
-    const list = pagesQuery.data ?? [];
     const keyword = search.trim().toLowerCase();
-    return list.filter((item) => {
+    return loadedPages.filter((item) => {
       if (statusFilter === "published" && !item.published) return false;
       if (statusFilter === "hidden" && item.published) return false;
       if (!keyword) return true;
@@ -137,14 +140,7 @@ export function PagesPage() {
         item.handle.toLowerCase().includes(keyword)
       );
     });
-  }, [pagesQuery.data, search, statusFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredPages.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const pagedItems = filteredPages.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE
-  );
+  }, [loadedPages, search, statusFilter]);
 
   const columns: TableColumn<ContentPage>[] = [
     {
@@ -224,6 +220,12 @@ export function PagesPage() {
           </div>
         )}
 
+        <LoadedFilterNotice
+          loadedCount={loadedPages.length}
+          total={total}
+          hasFilters={hasFilters}
+        />
+
         <ResourceList<ContentPage>
           title="Trang nội dung"
           subtitle="Tạo và quản lý trang Giới thiệu, Chính sách, Liên hệ cho cửa hàng"
@@ -244,25 +246,19 @@ export function PagesPage() {
               </Button>
             </div>
           }
-          items={pagedItems}
+          items={filteredPages}
           columns={columns}
           rowKey="_id"
           onRowClick={(item) => navigate(`/pages/${item._id}`)}
           searchValue={search}
-          onSearchChange={(value) => {
-            setSearch(value);
-            setPage(1);
-          }}
+          onSearchChange={setSearch}
           searchPlaceholder="Tìm theo tiêu đề hoặc đường dẫn..."
           filters={[
             {
               key: "status",
               label: "Trạng thái",
               value: statusFilter,
-              onChange: (value) => {
-                setStatusFilter(value);
-                setPage(1);
-              },
+              onChange: setStatusFilter,
               options: [
                 { label: "Tất cả", value: "all" },
                 { label: "Đang hiển thị", value: "published" },
@@ -270,9 +266,14 @@ export function PagesPage() {
               ],
             },
           ]}
-          page={currentPage}
+          toolbarActions={
+            <Badge tone="neutral" className="whitespace-nowrap">
+              Tổng: {formatNumber(total)}
+            </Badge>
+          }
+          page={page}
           pageSize={PAGE_SIZE}
-          total={filteredPages.length}
+          total={total}
           onPageChange={setPage}
           loading={pagesQuery.isPending}
           error={
@@ -295,7 +296,6 @@ export function PagesPage() {
                   onClick: () => {
                     setSearch("");
                     setStatusFilter("all");
-                    setPage(1);
                   },
                 }
               : {

@@ -19,7 +19,7 @@ const call = async (path, { token, method = 'GET', body, raw, type } = {}) => {
   return { status: r.status, headers: r.headers, json: ct.includes('json') ? await r.json().catch(() => null) : null, buf: Buffer.from(await r.arrayBuffer().catch(() => [])) };
 };
 const tick = () => new Promise((r) => setTimeout(r, 30));
-const signup = (email) => call('/auth/register', { method: 'POST', body: { email, password: 'secret1', storeName: 'Shop <b>X</b>' } }).then((r) => r.json);
+const signup = (email) => call('/auth/register', { method: 'POST', body: { email, password: 'secret123', storeName: 'Shop <b>X</b>' } }).then((r) => r.json);
 
 test('email: xác nhận đơn, giao hàng, hoàn tiền, hủy; escape HTML; lỗi gửi không làm hỏng đơn', async () => {
   sent.length = 0;

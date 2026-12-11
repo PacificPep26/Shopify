@@ -39,6 +39,10 @@ import { OrderDetailPage } from "./pages/OrderDetailPage";
 import { OrdersPage } from "./pages/OrdersPage";
 import { PageFormPage } from "./pages/PageFormPage";
 import { PagesPage } from "./pages/PagesPage";
+import { PlatformAuditPage } from "./pages/PlatformAuditPage";
+import { PlatformOrgDetailPage } from "./pages/PlatformOrgDetailPage";
+import { PlatformOrgsPage } from "./pages/PlatformOrgsPage";
+import { PlatformOverviewPage } from "./pages/PlatformOverviewPage";
 import { ProductFormPage } from "./pages/ProductFormPage";
 import { ProductsPage } from "./pages/ProductsPage";
 import { RegisterPage } from "./pages/RegisterPage";
@@ -344,6 +348,39 @@ export function App() {
                   element={
                     <RequireAccess rule="authenticated">
                       <AccountPage />
+                    </RequireAccess>
+                  }
+                />
+
+                <Route
+                  path="/platform"
+                  element={
+                    <RequireAccess rule="platformAdmin">
+                      <PlatformOverviewPage />
+                    </RequireAccess>
+                  }
+                />
+                <Route
+                  path="/platform/orgs"
+                  element={
+                    <RequireAccess rule="platformAdmin">
+                      <PlatformOrgsPage />
+                    </RequireAccess>
+                  }
+                />
+                <Route
+                  path="/platform/orgs/:id"
+                  element={
+                    <RequireAccess rule="platformAdmin">
+                      <PlatformOrgDetailPage />
+                    </RequireAccess>
+                  }
+                />
+                <Route
+                  path="/platform/audit"
+                  element={
+                    <RequireAccess rule="platformAdmin">
+                      <PlatformAuditPage />
                     </RequireAccess>
                   }
                 />

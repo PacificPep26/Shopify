@@ -57,7 +57,7 @@ export function Textarea({
           "focus:border-[var(--color-accent)] focus:outline-1 focus:outline-[var(--color-accent)]",
           error
             ? "border-[var(--color-danger)] focus:border-[var(--color-danger)] focus:outline-[var(--color-danger)]"
-            : "border-[var(--color-border)]",
+            : "border-[var(--color-input-border)]",
           disabled && "cursor-not-allowed bg-[var(--color-bg)] opacity-70",
           className
         )}

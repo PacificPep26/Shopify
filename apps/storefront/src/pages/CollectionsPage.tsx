@@ -46,7 +46,7 @@ export function CollectionsPage() {
           Bộ sưu tập
         </h1>
         <p className="mt-[var(--space-1)] text-[length:var(--font-base)] text-[var(--color-muted)]">
-          Khám phá các dòng kính được tuyển chọn tại {store.name}.
+          Khám phá các bộ sưu tập được tuyển chọn tại {store.name}.
         </p>
       </header>
 

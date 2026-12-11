@@ -11,14 +11,15 @@ export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
 const toneClasses: Record<BadgeTone, string> = {
   neutral:
     "bg-[var(--color-bg)] text-[var(--color-muted)] border-[var(--color-border)]",
+  // Chữ và nền dùng cặp token đã kiểm tương phản >= 4.5:1 (test/contrast.test.mjs); màu gốc success/warning/danger chỉ dùng cho chấm, biểu tượng.
   success:
-    "bg-[color-mix(in_srgb,var(--color-success)_12%,var(--color-surface))] text-[var(--color-success)] border-[color-mix(in_srgb,var(--color-success)_28%,transparent)]",
+    "bg-[var(--color-success-bg)] text-[var(--color-success-text)] border-[color-mix(in_srgb,var(--color-success-text)_25%,transparent)]",
   warning:
-    "bg-[color-mix(in_srgb,var(--color-warning)_12%,var(--color-surface))] text-[var(--color-warning)] border-[color-mix(in_srgb,var(--color-warning)_28%,transparent)]",
+    "bg-[var(--color-warning-bg)] text-[var(--color-warning-text)] border-[color-mix(in_srgb,var(--color-warning-text)_25%,transparent)]",
   danger:
-    "bg-[color-mix(in_srgb,var(--color-danger)_12%,var(--color-surface))] text-[var(--color-danger)] border-[color-mix(in_srgb,var(--color-danger)_28%,transparent)]",
+    "bg-[var(--color-critical-bg)] text-[var(--color-critical-text)] border-[color-mix(in_srgb,var(--color-critical-text)_25%,transparent)]",
   info:
-    "bg-[color-mix(in_srgb,var(--color-accent)_12%,var(--color-surface))] text-[var(--color-accent)] border-[color-mix(in_srgb,var(--color-accent)_28%,transparent)]",
+    "bg-[var(--color-info-bg)] text-[var(--color-info-text)] border-[color-mix(in_srgb,var(--color-info-text)_25%,transparent)]",
 };
 
 export function Badge({

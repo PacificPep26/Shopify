@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { Store, User, Organization, Membership, Invite, Subscription, Product, PasswordReset } from './models.js';
-import { PLANS, STAFF_PERMISSIONS, isActive, billingEnabled } from './plans.js';
+import { PLANS, STAFF_PERMISSIONS, isActive, billingEnabled, okPassword } from './plans.js';
 import { signToken, requireAdmin, requireOwner } from './tenancy.js';
 import { notify } from './mail.js';
 
@@ -55,23 +55,25 @@ export function mountOrg(api, auth, wrap, secret) {
   }));
   api.post('/auth/reset', wrap(async (q, s) => {
     const { token, password } = q.body;
-    if (!password || password.length < 6) return s.status(400).json({ error: 'mật khẩu từ 6 ký tự' });
+    if (!okPassword(password)) return s.status(400).json({ error: 'mật khẩu từ 8 đến 200 ký tự' });
     const r = await PasswordReset.findOneAndUpdate({ tokenHash: sha(String(token || '')), usedAt: null, expiresAt: { $gt: new Date() } }, { usedAt: new Date() }); // dùng một lần
     if (!r) return s.status(400).json({ error: 'liên kết không hợp lệ hoặc đã hết hạn' });
-    await User.updateOne({ _id: r.userId }, { passwordHash: await bcrypt.hash(password, 10), $inc: { tokenVersion: 1 } });
+    await User.updateOne({ _id: r.userId }, { passwordHash: await bcrypt.hash(password, 10), $inc: { tokenVersion: 1 }, failedLogins: 0, lockedUntil: null }); // đặt lại mật khẩu cũng mở khóa tài khoản
     s.json({ ok: true });
   }));
+  api.post('/auth/logout-all', auth, wrap(async (q, s) => { await User.updateOne({ _id: q.userId }, { $inc: { tokenVersion: 1 } }); s.sendStatus(204); })); // đăng xuất mọi thiết bị
   api.post('/auth/change-password', auth, wrap(async (q, s) => {
     const u = await User.findById(q.userId);
-    if (!(await bcrypt.compare(q.body.oldPassword || '', u.passwordHash))) return s.status(400).json({ error: 'mật khẩu hiện tại không đúng' });
-    if (!q.body.newPassword || q.body.newPassword.length < 6) return s.status(400).json({ error: 'mật khẩu mới từ 6 ký tự' });
+    if (typeof q.body.oldPassword !== 'string' || !(await bcrypt.compare(q.body.oldPassword, u.passwordHash))) return s.status(400).json({ error: 'mật khẩu hiện tại không đúng' });
+    if (!okPassword(q.body.newPassword)) return s.status(400).json({ error: 'mật khẩu mới từ 8 ký tự' });
     u.passwordHash = await bcrypt.hash(q.body.newPassword, 10); u.tokenVersion += 1; await u.save();
     s.json({ token: signToken(secret, u._id, q.storeId, u.tokenVersion) }); // phiên hiện tại nhận token mới, các phiên khác bị đăng xuất
   }));
 
   api.get('/me', auth, wrap(async (q, s) => {
-    const [user, stores, org] = await Promise.all([User.findById(q.userId).select('email name'), storesOf(q.userId), Organization.findById(q.orgId)]);
-    s.json({ user, org, role: q.member.role, permissions: q.member.permissions, storeId: q.storeId, stores: stores.map((x) => ({ _id: x._id, name: x.name, slug: x.slug })), subscription: q.sub, plan: planOf(q.sub), active: isActive(q.sub), billingEnabled: billingEnabled() });
+    const [user, stores, org] = await Promise.all([User.findById(q.userId).select('email name isPlatformAdmin totpEnabled'), storesOf(q.userId), Organization.findById(q.orgId)]);
+    const me = user;
+    s.json({ user, org, role: q.member.role, permissions: q.member.permissions, storeId: q.storeId, stores: stores.map((x) => ({ _id: x._id, name: x.name, slug: x.slug })), subscription: q.sub, plan: planOf(q.sub), active: isActive(q.sub), billingEnabled: billingEnabled(), platformAdmin: !!me?.isPlatformAdmin, twoFactorEnabled: !!me?.totpEnabled, require2fa: !!org?.require2fa });
   }));
   api.post('/auth/switch-store', auth, wrap(async (q, s) => {
     const ok = (await storesOf(q.userId)).some((x) => String(x._id) === String(q.body.storeId));
@@ -116,7 +118,7 @@ export function mountOrg(api, auth, wrap, secret) {
     if (!inv) return s.status(400).json({ error: 'lời mời không hợp lệ hoặc đã hết hạn' });
     let user = await User.findOne({ email: inv.email });
     if (!user) {
-      if (!password || password.length < 6) { await Invite.updateOne({ _id: inv._id }, { acceptedAt: null }); return s.status(400).json({ error: 'cần mật khẩu từ 6 ký tự' }); }
+      if (!okPassword(password)) { await Invite.updateOne({ _id: inv._id }, { acceptedAt: null }); return s.status(400).json({ error: 'cần mật khẩu từ 8 ký tự' }); }
       user = await User.create({ email: inv.email, name, passwordHash: await bcrypt.hash(password, 10) });
     }
     await Membership.updateOne({ userId: user._id, orgId: inv.orgId }, { $setOnInsert: { role: inv.role, storeIds: inv.storeIds, permissions: inv.permissions } }, { upsert: true });

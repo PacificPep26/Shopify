@@ -51,11 +51,11 @@ function notifyStoreLocked(slug: string): void {
   }
 }
 
-async function requestShopJson<T>(
+async function requestShopResponse<T>(
   slug: string,
   path: string,
   init?: RequestInit
-): Promise<T> {
+): Promise<{ data: T; headers: Headers }> {
   const token = getStoreToken(slug);
   const url = `/api/shop/${encodeURIComponent(slug)}${path}`;
   const response = await fetch(url, {
@@ -93,7 +93,19 @@ async function requestShopJson<T>(
     throw new ApiError(response.status, message, { passwordProtected });
   }
 
-  return (await response.json()) as T;
+  return {
+    data: (await response.json()) as T,
+    headers: response.headers,
+  };
+}
+
+async function requestShopJson<T>(
+  slug: string,
+  path: string,
+  init?: RequestInit
+): Promise<T> {
+  const { data } = await requestShopResponse<T>(slug, path, init);
+  return data;
 }
 
 export function fetchStore(slug: string): Promise<StoreInfo> {
@@ -110,8 +122,46 @@ export function unlockStore(
   });
 }
 
+export interface StorefrontProductsPage {
+  items: Product[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
 export function fetchProducts(slug: string): Promise<Product[]> {
   return requestShopJson<Product[]>(slug, "/products");
+}
+
+export async function fetchProductsPage(
+  slug: string,
+  params: { page?: number; limit?: number } = {}
+): Promise<StorefrontProductsPage> {
+  const qs = new URLSearchParams();
+  if (params.page) qs.set("page", String(params.page));
+  if (params.limit) qs.set("limit", String(params.limit));
+  const query = qs.toString();
+  const { data, headers } = await requestShopResponse<Product[]>(
+    slug,
+    `/products${query ? `?${query}` : ""}`
+  );
+  const rawTotal = headers.get("X-Total-Count");
+  const parsedTotal = rawTotal != null ? Number(rawTotal) : NaN;
+  const total = Number.isFinite(parsedTotal) ? parsedTotal : data.length;
+  const parsedPage = Number(headers.get("X-Page"));
+  const parsedLimit = Number(headers.get("X-Limit"));
+  return {
+    items: data,
+    total,
+    page:
+      Number.isFinite(parsedPage) && parsedPage > 0
+        ? parsedPage
+        : params.page ?? 1,
+    limit:
+      Number.isFinite(parsedLimit) && parsedLimit > 0
+        ? parsedLimit
+        : params.limit ?? data.length,
+  };
 }
 
 export function fetchCollections(slug: string): Promise<Collection[]> {
@@ -165,13 +215,19 @@ export interface CreateOrderPayload {
   checkoutToken?: string;
 }
 
+export interface CreateOrderVars extends CreateOrderPayload {
+  /** Khóa chống đặt trùng: cùng khóa thì máy chủ chỉ tạo một đơn (bấm đúp, gửi lại khi mạng chập chờn). */
+  idempotencyKey?: string;
+}
+
 export function createOrder(
   slug: string,
-  payload: CreateOrderPayload
+  { idempotencyKey, ...payload }: CreateOrderVars
 ): Promise<Order> {
   return requestShopJson<Order>(slug, "/orders", {
     method: "POST",
     body: JSON.stringify(payload),
+    ...(idempotencyKey ? { headers: { "Idempotency-Key": idempotencyKey } } : {}),
   });
 }
 

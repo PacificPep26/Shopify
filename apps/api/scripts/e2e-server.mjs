@@ -10,6 +10,11 @@ const { seed } = await import('../src/seed.js');
 
 await mongoose.connect((await MongoMemoryServer.create()).getUri());
 await seed();
+// Tài khoản quản trị nền tảng cho kiểm thử (đúng như scripts/make-admin.mjs: cờ trong DB). Mật khẩu chỉ dùng cho e2e.
+const { createAccount } = await import('../src/org.js');
+const { User } = await import('../src/models.js');
+await createAccount({ email: 'boss@shoptify.dev', password: 'boss-12345', name: 'Boss', storeName: 'Shoptify HQ' }, 'dev-secret');
+await User.updateOne({ email: 'boss@shoptify.dev' }, { isPlatformAdmin: true });
 const mails = [];
 const ai = async (brief) => ({
   theme: { colors: { primary: '#1d3557', accent: '#e63946', bg: '#f1faee', surface: '#ffffff', text: '#1d3557' }, hero: { title: `Cửa hàng: ${brief.slice(0, 30)}`, subtitle: 'Do AI đề xuất' } },

@@ -23,7 +23,7 @@ const call = async (path, { token, method = 'GET', body, headers = {}, raw } = {
   const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...headers }, body: raw ?? (body && JSON.stringify(body)) });
   return { status: r.status, json: await r.json().catch(() => null) };
 };
-const signup = (email, storeName = 'Shop') => call('/auth/register', { method: 'POST', body: { email, password: 'secret1', storeName } }).then((r) => r.json);
+const signup = (email, storeName = 'Shop') => call('/auth/register', { method: 'POST', body: { email, password: 'secret123', storeName } }).then((r) => r.json);
 const as = (token) => (path, method, body) => call(path, { token, method, body });
 
 test('đăng ký tạo tổ chức, chủ sở hữu và gói dùng thử 14 ngày', async () => {
@@ -33,10 +33,10 @@ test('đăng ký tạo tổ chức, chủ sở hữu và gói dùng thử 14 ng�
   const days = (new Date(me.subscription.trialEndsAt) - Date.now()) / 864e5;
   assert.ok(days > 13.9 && days <= 14);
   assert.equal(me.stores.length, 1);
-  assert.equal((await call('/auth/register', { method: 'POST', body: { email: 'own1@t.com', password: 'secret1', storeName: 'x' } })).status, 409);
+  assert.equal((await call('/auth/register', { method: 'POST', body: { email: 'own1@t.com', password: 'secret123', storeName: 'x' } })).status, 409);
   assert.equal((await call('/auth/register', { method: 'POST', body: { email: 'weak@t.com', password: '123', storeName: 'x' } })).status, 400);
   assert.equal((await call('/auth/login', { method: 'POST', body: { email: 'own1@t.com', password: 'sai-mat-khau' } })).status, 401);
-  assert.ok((await call('/auth/login', { method: 'POST', body: { email: 'OWN1@t.com', password: 'secret1' } })).json.token);
+  assert.ok((await call('/auth/login', { method: 'POST', body: { email: 'OWN1@t.com', password: 'secret123' } })).json.token);
 });
 
 test('giới hạn gói: dùng thử 1 cửa hàng; nâng cấp thì tạo thêm, đổi cửa hàng, dữ liệu tách biệt', async () => {
@@ -64,8 +64,8 @@ test('nhân viên: mời một lần, quyền theo vai trò, giới hạn gói, 
   const inv = (await a('/staff/invite', 'POST', { email: 'nv@t.com', role: 'staff', permissions: ['products'] })).json;
   assert.equal((await a('/staff/invite', 'POST', { email: 'nv2@t.com', role: 'staff' })).status, 402); // dùng thử tối đa 2 người (chủ + 1 lời mời)
   assert.equal((await call('/auth/accept-invite', { method: 'POST', body: { token: inv.inviteToken, password: '1' } })).status, 400); // mật khẩu yếu, lời mời chưa bị đốt
-  const acc = (await call('/auth/accept-invite', { method: 'POST', body: { token: inv.inviteToken, password: 'secret1', name: 'NV' } })).json;
-  assert.equal((await call('/auth/accept-invite', { method: 'POST', body: { token: inv.inviteToken, password: 'secret1' } })).status, 400); // dùng một lần
+  const acc = (await call('/auth/accept-invite', { method: 'POST', body: { token: inv.inviteToken, password: 'secret123', name: 'NV' } })).json;
+  assert.equal((await call('/auth/accept-invite', { method: 'POST', body: { token: inv.inviteToken, password: 'secret123' } })).status, 400); // dùng một lần
   const staff = as(acc.token);
   assert.equal((await staff('/products')).status, 200);
   assert.equal((await staff('/orders')).status, 403); // không có quyền orders

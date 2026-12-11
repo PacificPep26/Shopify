@@ -10,8 +10,8 @@ before(async () => {
   await mongoose.connect(mem.getUri());
   server = createApp().listen(0);
   base = `http://localhost:${server.address().port}/api`;
-  A = (await call('/auth/register', { method: 'POST', body: { email: 'a@e.com', password: 'secret1', storeName: 'Shop A' } })).json;
-  B = (await call('/auth/register', { method: 'POST', body: { email: 'b@e.com', password: 'secret1', storeName: 'Shop B' } })).json;
+  A = (await call('/auth/register', { method: 'POST', body: { email: 'a@e.com', password: 'secret123', storeName: 'Shop A' } })).json;
+  B = (await call('/auth/register', { method: 'POST', body: { email: 'b@e.com', password: 'secret123', storeName: 'Shop B' } })).json;
 });
 after(async () => { server.close(); await mongoose.disconnect(); await mem.stop(); });
 

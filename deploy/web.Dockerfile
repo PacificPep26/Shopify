@@ -14,4 +14,5 @@ RUN npm -w apps/${APP} run build
 FROM nginx:1.27-alpine
 ARG APP
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY deploy/security-headers.inc /etc/nginx/security-headers.inc
 COPY --from=build /repo/apps/${APP}/dist /usr/share/nginx/html

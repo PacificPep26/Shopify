@@ -7,7 +7,15 @@ const vndFormatter = new Intl.NumberFormat("vi-VN", {
   maximumFractionDigits: 0,
 });
 
+const numberFormatter = new Intl.NumberFormat("vi-VN");
+
 const dateTimeFormatter = new Intl.DateTimeFormat("vi-VN", {
+  dateStyle: "short",
+  timeStyle: "short",
+});
+
+const vnDateTimeFormatter = new Intl.DateTimeFormat("vi-VN", {
+  timeZone: "Asia/Ho_Chi_Minh",
   dateStyle: "short",
   timeStyle: "short",
 });
@@ -17,11 +25,23 @@ export function formatVnd(amount: number | null | undefined): string {
   return vndFormatter.format(safe);
 }
 
+export function formatNumber(amount: number | null | undefined): string {
+  const safe = typeof amount === "number" && Number.isFinite(amount) ? amount : 0;
+  return numberFormatter.format(safe);
+}
+
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
   return dateTimeFormatter.format(date);
+}
+
+export function formatVnDateTime(value: string | null | undefined): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return vnDateTimeFormatter.format(date);
 }
 
 export function formatOrderCode(
@@ -187,4 +207,55 @@ export function getErrorMessage(err: unknown): string {
     return err.message;
   }
   return "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại.";
+}
+
+const PLAN_LABELS: Record<string, string> = {
+  free: "Miễn phí",
+  trial: "Dùng thử",
+  basic: "Cơ bản",
+  pro: "Chuyên nghiệp",
+  business: "Doanh nghiệp",
+};
+
+export function getPlanLabel(planKey: string | null | undefined): string {
+  if (!planKey) return "Chưa có gói";
+  return PLAN_LABELS[planKey] ?? planKey;
+}
+
+export function getSubscriptionStatusMeta(status: string | null | undefined): {
+  label: string;
+  tone: BadgeTone;
+} {
+  switch (status) {
+    case "active":
+      return { label: "Đang hoạt động", tone: "success" };
+    case "trialing":
+      return { label: "Đang dùng thử", tone: "warning" };
+    case "past_due":
+      return { label: "Quá hạn thanh toán", tone: "danger" };
+    case "canceled":
+      return { label: "Đã hủy", tone: "neutral" };
+    default:
+      return { label: status || "Không rõ", tone: "neutral" };
+  }
+}
+
+export function getStorefrontUrl(slug: string): string {
+  const cleanSlug = encodeURIComponent(slug.replace(/^\/+/, ""));
+  const envBase = (
+    import.meta as unknown as { env?: Record<string, string | undefined> }
+  ).env?.VITE_STOREFRONT_URL;
+  if (envBase) {
+    return `${envBase.replace(/\/$/, "")}/${cleanSlug}`;
+  }
+  if (typeof window !== "undefined") {
+    const { protocol, hostname, port } = window.location;
+    if (port === "5173") {
+      return `${protocol}//${hostname}:5174/${cleanSlug}`;
+    }
+    if (port === "8081") {
+      return `${protocol}//${hostname}:8082/${cleanSlug}`;
+    }
+  }
+  return `/${cleanSlug}`;
 }

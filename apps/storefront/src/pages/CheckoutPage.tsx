@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   Badge,
@@ -58,6 +58,9 @@ export function CheckoutPage() {
   const navigate = useNavigate();
   const { items, discount, total, clearCart } = useCart();
   const orderMutation = useCreateOrderMutation(store.slug);
+  // Một khóa cho mỗi "lần đặt": bấm đúp hoặc gửi lại khi mạng lỗi dùng chung khóa nên chỉ ra một đơn.
+  // Đổi giỏ hoặc thông tin đặt hàng thì coi là lần đặt mới và sinh khóa mới.
+  const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
 
   const [name, setName] = useState(
     () => getStoredCustomerDraft(store.slug)?.name ?? ""
@@ -484,9 +487,14 @@ export function CheckoutPage() {
     const cleanAddress = address.trim();
     const cleanPhone = phone.trim();
     const checkoutToken = getCheckoutToken(store.slug);
+    const signature = JSON.stringify([quoteItems, name.trim(), email.trim(), cleanPhone, province, cleanAddress, paymentMethod, discount?.code ?? ""]);
+    if (idempotencyRef.current?.signature !== signature) {
+      idempotencyRef.current = { signature, key: crypto.randomUUID().replace(/-/g, "") };
+    }
 
     orderMutation.mutate(
       {
+        idempotencyKey: idempotencyRef.current.key,
         items: quoteItems,
         customer: {
           name: name.trim(),

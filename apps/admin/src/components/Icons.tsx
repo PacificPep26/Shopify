@@ -229,3 +229,20 @@ export function ContentIcon() {
     </svg>
   );
 }
+
+export function PlatformIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      fill="currentColor"
+      className="h-[var(--space-4)] w-[var(--space-4)]"
+    >
+      <path
+        fillRule="evenodd"
+        d="M10 1a.75.75 0 0 1 .272.05l6.5 2.5A.75.75 0 0 1 17.25 4.25v4.69c0 4.307-2.677 8.152-6.722 9.69a1.5 1.5 0 0 1-1.056 0C5.427 17.092 2.75 13.247 2.75 8.94V4.25a.75.75 0 0 1 .478-.7l6.5-2.5A.75.75 0 0 1 10 1Zm3.28 6.97a.75.75 0 0 0-1.06-1.06L9.25 9.88 7.78 8.41a.75.75 0 0 0-1.06 1.06l2 2a.75.75 0 0 0 1.06 0l3.5-3.5Z"
+        clipRule="evenodd"
+      />
+    </svg>
+  );
+}

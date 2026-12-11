@@ -5,15 +5,32 @@ import { CollectionCard } from "../components/CollectionCard";
 import { ProductCard } from "../components/ProductCard";
 import { SafeImage } from "../components/SafeImage";
 import { ErrorState, LoadingGrid } from "../components/StateViews";
-import { useCollectionsQuery, useProductsQuery } from "../lib/queries";
+import {
+  flattenProductPages,
+  useCollectionsQuery,
+  useInfiniteProductsQuery,
+} from "../lib/queries";
 import { usePageSeo } from "../lib/seo";
 import { useStore } from "./StoreLayout";
+
+const STOREFRONT_PAGE_SIZE = 48;
 
 export function HomePage() {
   const store = useStore();
   const navigate = useNavigate();
   const collectionsQuery = useCollectionsQuery(store.slug);
-  const productsQuery = useProductsQuery(store.slug);
+  const productsQuery = useInfiniteProductsQuery(
+    store.slug,
+    STOREFRONT_PAGE_SIZE
+  );
+
+  const products = useMemo(
+    () => flattenProductPages(productsQuery.data?.pages),
+    [productsQuery.data?.pages]
+  );
+  const lastPage =
+    productsQuery.data?.pages[productsQuery.data.pages.length - 1];
+  const totalProducts = lastPage?.total ?? products.length;
 
   const hero = store.theme?.hero;
   const heroTitle = hero?.title?.trim() || store.name;
@@ -24,21 +41,20 @@ export function HomePage() {
   usePageSeo({
     title: store.name,
     description: heroSubtitle,
-    image: heroImage || productsQuery.data?.[0]?.images?.[0],
+    image: heroImage || products[0]?.images?.[0],
   });
 
   const productCountByCollection = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const product of productsQuery.data ?? []) {
+    for (const product of products) {
       for (const collectionId of product.collectionIds ?? []) {
         counts.set(collectionId, (counts.get(collectionId) ?? 0) + 1);
       }
     }
     return counts;
-  }, [productsQuery.data]);
+  }, [products]);
 
   const collections = collectionsQuery.data ?? [];
-  const products = productsQuery.data ?? [];
 
   return (
     <div className="flex flex-col gap-[var(--space-8)]">
@@ -139,7 +155,7 @@ export function HomePage() {
           <Card>
             <EmptyState
               title="Chưa có bộ sưu tập nào"
-              body="Cửa hàng đang cập nhật các bộ sưu tập kính mới."
+              body="Cửa hàng đang cập nhật các bộ sưu tập mới."
             />
           </Card>
         ) : (
@@ -168,8 +184,8 @@ export function HomePage() {
           >
             Sản phẩm nổi bật
           </h2>
-          {products.length > 0 && (
-            <Badge tone="neutral">{products.length} sản phẩm</Badge>
+          {totalProducts > 0 && (
+            <Badge tone="neutral">{totalProducts} sản phẩm</Badge>
           )}
         </div>
 
@@ -184,14 +200,39 @@ export function HomePage() {
           <Card>
             <EmptyState
               title="Chưa có sản phẩm nào"
-              body="Hiện chưa có mẫu kính nào được mở bán."
+              body="Hiện chưa có sản phẩm nào được mở bán."
             />
           </Card>
         ) : (
-          <div className="grid grid-cols-2 gap-[var(--space-3)] sm:grid-cols-3 sm:gap-[var(--space-4)] lg:grid-cols-4 lg:gap-[var(--space-6)]">
-            {products.map((product) => (
-              <ProductCard key={product._id} slug={store.slug} product={product} />
-            ))}
+          <div className="flex flex-col gap-[var(--space-6)]">
+            <div className="grid grid-cols-2 gap-[var(--space-3)] sm:grid-cols-3 sm:gap-[var(--space-4)] lg:grid-cols-4 lg:gap-[var(--space-6)]">
+              {products.map((product) => (
+                <ProductCard key={product._id} slug={store.slug} product={product} />
+              ))}
+            </div>
+
+            {productsQuery.hasNextPage && (
+              <div className="flex flex-col items-center gap-[var(--space-2)]">
+                <p className="text-[length:calc(var(--font-base)*0.857)] text-[var(--color-muted)]">
+                  Đang hiển thị {products.length} / {totalProducts} sản phẩm
+                </p>
+                {productsQuery.isFetchNextPageError && (
+                  <p
+                    role="alert"
+                    className="text-[length:var(--font-base)] text-[var(--color-danger)]"
+                  >
+                    Không thể tải thêm sản phẩm. Vui lòng thử lại.
+                  </p>
+                )}
+                <Button
+                  variant="secondary"
+                  loading={productsQuery.isFetchingNextPage}
+                  onClick={() => void productsQuery.fetchNextPage()}
+                >
+                  Xem thêm
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </section>

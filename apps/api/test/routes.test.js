@@ -11,8 +11,8 @@ before(async () => {
   await mongoose.connect(mem.getUri());
   server = createApp().listen(0);
   base = `http://localhost:${server.address().port}/api`;
-  A = (await call('/auth/register', { method: 'POST', body: { email: 'a@r.com', password: 'secret1', storeName: 'A' } })).json;
-  B = (await call('/auth/register', { method: 'POST', body: { email: 'b@r.com', password: 'secret1', storeName: 'B' } })).json;
+  A = (await call('/auth/register', { method: 'POST', body: { email: 'a@r.com', password: 'secret123', storeName: 'A' } })).json;
+  B = (await call('/auth/register', { method: 'POST', body: { email: 'b@r.com', password: 'secret123', storeName: 'B' } })).json;
 });
 after(async () => { server.close(); await mongoose.disconnect(); await mem.stop(); });
 const call = async (path, { token, method = 'GET', body } = {}) => {
@@ -51,4 +51,27 @@ test('chế độ miễn phí (mặc định): không dùng thử, không khóa,
   const { Subscription } = await import('../src/models.js');
   await Subscription.updateMany({}, { status: 'canceled' }); // dữ liệu cũ hết hạn cũng không bị khóa khi chưa thu phí
   assert.equal((await call('/products', { token: A.token, method: 'POST', body: { title: 'x' } })).status, 201);
+});
+
+test('phân trang: mặc định trả mảng, X-Total-Count đủ, page/limit hoạt động, giới hạn tối đa, danh sách đơn nhẹ', async () => {
+  const C = (await call('/auth/register', { method: 'POST', body: { email: 'page@r.com', password: 'secret123', storeName: 'Page' } })).json; // tài khoản riêng, dữ liệu sạch
+  const mk = (i) => call('/products', { token: C.token, method: 'POST', body: { title: `SP ${String(i).padStart(2, '0')}`, status: 'active', variants: [{ title: 'V', price: 100, inventoryQty: null }] } }).then((r) => r.json);
+  const ps = []; for (let i = 0; i < 7; i++) ps.push(await mk(i));
+  const raw = (p, token = C.token) => fetch(base + p, { headers: { authorization: `Bearer ${token}` } });
+  let r = await raw('/products'); assert.equal(r.headers.get('x-total-count'), '7'); assert.equal((await r.json()).length, 7);
+  r = await raw('/products?limit=3&page=2'); const page2 = await r.json();
+  assert.equal(page2.length, 3); assert.equal(r.headers.get('x-page'), '2'); assert.equal(r.headers.get('x-limit'), '3');
+  assert.deepEqual(page2.map((x) => x.title), ['SP 03', 'SP 04', 'SP 05']); // thứ tự ổn định
+  assert.equal((await (await raw('/products?limit=3&page=3')).json()).length, 1);
+  assert.equal((await (await raw('/products?limit=3&page=99')).json()).length, 0);
+  assert.equal((await raw('/products?limit=99999')).headers.get('x-limit'), '500');
+  assert.equal((await raw('/products?limit=abc&page=-1')).headers.get('x-limit'), '200');
+  assert.equal((await raw('/products?limit[$gt]=1')).status, 200);
+  assert.equal((await raw('/products', B.token)).headers.get('x-total-count'), '0'); // cách ly cửa hàng
+  const sp = await fetch(`${base}/shop/${C.store.slug}/products?limit=2`); assert.equal(sp.headers.get('x-total-count'), '7'); assert.equal((await sp.json()).length, 2);
+  const p = ps[0];
+  await call(`/shop/${C.store.slug}/orders`, { method: 'POST', body: { items: [{ productId: p._id, variantId: p.variants[0]._id, qty: 1 }], customer: { email: 'a@b.vn' } } });
+  const orders = await (await raw('/orders')).json();
+  assert.equal(orders.length, 1); assert.equal(orders[0].events, undefined); assert.equal(orders[0].fulfillments, undefined); // danh sách không kèm dữ liệu nặng
+  assert.ok((await call(`/orders/${orders[0]._id}`, { token: C.token })).json.events.length >= 1); // chi tiết vẫn đủ
 });

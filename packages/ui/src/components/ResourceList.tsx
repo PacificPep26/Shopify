@@ -162,6 +162,7 @@ export function ResourceList<T>({
           action={emptyState?.action}
           secondaryAction={emptyState?.secondaryAction}
           icon={emptyState?.icon}
+          illustration={emptyState?.illustration}
         />
       );
     }

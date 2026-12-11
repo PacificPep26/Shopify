@@ -9,12 +9,13 @@ import {
   type BadgeTone,
   type TableColumn,
 } from "@shoptify/ui";
+import { LoadedFilterNotice } from "../components/LoadedFilterNotice";
 import { api } from "../lib/api";
-import { getErrorMessage, getStatusLabel } from "../lib/format";
+import { formatNumber, getErrorMessage, getStatusLabel } from "../lib/format";
 import { viResourceListLabels } from "../lib/ui-labels";
-import type { Product, ProductVariant } from "../types";
+import type { PageResult, Product, ProductVariant } from "../types";
 
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 50;
 
 interface InventoryRow {
   rowKey: string;
@@ -54,9 +55,12 @@ export function InventoryPage() {
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
 
   const productsQuery = useQuery({
-    queryKey: ["products"],
-    queryFn: api.getProducts,
+    queryKey: ["products", "inventory-page", page],
+    queryFn: () => api.getProductsPage({ page, limit: PAGE_SIZE }),
   });
+
+  const loadedProducts = productsQuery.data?.items ?? [];
+  const totalProducts = productsQuery.data?.total ?? loadedProducts.length;
 
   const updateInventoryMutation = useMutation({
     mutationFn: ({
@@ -67,13 +71,21 @@ export function InventoryPage() {
       variants: ProductVariant[];
     }) => api.updateProduct(productId, { variants }),
     onSuccess: (updatedProduct, variables) => {
-      queryClient.setQueryData<Product[]>(["products"], (prev) =>
-        prev
-          ? prev.map((p) =>
-              p._id === variables.productId ? updatedProduct : p
-            )
-          : prev
+      queryClient.setQueryData<PageResult<Product>>(
+        ["products", "inventory-page", page],
+        (prev) =>
+          prev
+            ? {
+                ...prev,
+                items: prev.items.map((p) =>
+                  p._id === variables.productId ? updatedProduct : p
+                ),
+              }
+            : prev
       );
+      queryClient.invalidateQueries({
+        queryKey: ["products"],
+      });
       queryClient.invalidateQueries({
         queryKey: ["product", variables.productId],
       });
@@ -82,7 +94,7 @@ export function InventoryPage() {
 
   const allRows = useMemo<InventoryRow[]>(() => {
     const rows: InventoryRow[] = [];
-    for (const product of productsQuery.data ?? []) {
+    for (const product of loadedProducts) {
       const variants = product.variants ?? [];
       variants.forEach((variant, variantIndex) => {
         rows.push({
@@ -94,7 +106,7 @@ export function InventoryPage() {
       });
     }
     return rows;
-  }, [productsQuery.data]);
+  }, [loadedProducts]);
 
   const filteredRows = useMemo(() => {
     const keyword = search.trim().toLowerCase();
@@ -118,13 +130,6 @@ export function InventoryPage() {
       );
     });
   }, [allRows, search, stockFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const pagedRows = filteredRows.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE
-  );
 
   const getCurrentInputValue = (row: InventoryRow): string => {
     if (row.rowKey in draftQtyByKey) {
@@ -316,31 +321,32 @@ export function InventoryPage() {
         </div>
       )}
 
+      <LoadedFilterNotice
+        loadedCount={loadedProducts.length}
+        total={totalProducts}
+        hasFilters={hasFilters}
+        itemLabel="sản phẩm"
+      />
+
       <ResourceList<InventoryRow>
         title="Quản lý hàng tồn kho"
-        subtitle="Chỉnh tồn kho từng biến thể tại chỗ; để trống ô tồn kho nếu không theo dõi"
+        subtitle="Chỉnh tồn kho từng biến thể tại chỗ; để trống ô tồn kho nếu không theo dõi (tải 50 sản phẩm mỗi trang)"
         primaryAction={{
           label: "Thêm sản phẩm",
           onClick: () => navigate("/products/new"),
         }}
-        items={pagedRows}
+        items={filteredRows}
         columns={columns}
         rowKey="rowKey"
         searchValue={search}
-        onSearchChange={(value) => {
-          setSearch(value);
-          setPage(1);
-        }}
+        onSearchChange={setSearch}
         searchPlaceholder="Tìm theo tên sản phẩm, biến thể, SKU hoặc mã vạch..."
         filters={[
           {
             key: "stock",
             label: "Tình trạng kho",
             value: stockFilter,
-            onChange: (value) => {
-              setStockFilter(value);
-              setPage(1);
-            },
+            onChange: setStockFilter,
             options: [
               { label: "Tất cả biến thể", value: "all" },
               { label: "Sắp hết (≤ 5)", value: "low" },
@@ -349,16 +355,25 @@ export function InventoryPage() {
             ],
           },
         ]}
-        page={currentPage}
+        toolbarActions={
+          <Badge tone="neutral" className="whitespace-nowrap">
+            Tổng: {formatNumber(totalProducts)} sản phẩm
+          </Badge>
+        }
+        page={page}
         pageSize={PAGE_SIZE}
-        total={filteredRows.length}
+        total={totalProducts}
         onPageChange={setPage}
         loading={productsQuery.isPending}
         error={
           productsQuery.isError ? getErrorMessage(productsQuery.error) : null
         }
         onRetry={() => productsQuery.refetch()}
-        labels={viResourceListLabels}
+        labels={{
+          ...viResourceListLabels,
+          pageSummary: (p, tp, ti) =>
+            `Trang ${p} / ${tp} (${formatNumber(ti)} sản phẩm)`,
+        }}
         emptyState={{
           title: hasFilters
             ? "Không có biến thể nào phù hợp"
@@ -373,7 +388,6 @@ export function InventoryPage() {
                 onClick: () => {
                   setSearch("");
                   setStockFilter("all");
-                  setPage(1);
                 },
               }
             : {

@@ -1,14 +1,15 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, ResourceList, type TableColumn } from "@shoptify/ui";
+import { Badge, Button, ResourceList, type TableColumn } from "@shoptify/ui";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { LoadedFilterNotice } from "../components/LoadedFilterNotice";
 import { api } from "../lib/api";
-import { getErrorMessage } from "../lib/format";
+import { formatNumber, getErrorMessage } from "../lib/format";
 import { viResourceListLabels } from "../lib/ui-labels";
 import type { Collection } from "../types";
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 25;
 
 export function CollectionsPage() {
   const navigate = useNavigate();
@@ -20,9 +21,12 @@ export function CollectionsPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const collectionsQuery = useQuery({
-    queryKey: ["collections"],
-    queryFn: api.getCollections,
+    queryKey: ["collections", "page", page],
+    queryFn: () => api.getCollectionsPage({ page, limit: PAGE_SIZE }),
   });
+
+  const loadedCollections = collectionsQuery.data?.items ?? [];
+  const total = collectionsQuery.data?.total ?? loadedCollections.length;
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.deleteCollection(id),
@@ -37,21 +41,12 @@ export function CollectionsPage() {
   });
 
   const filteredCollections = useMemo(() => {
-    const list = collectionsQuery.data ?? [];
     const keyword = search.trim().toLowerCase();
-    if (!keyword) return list;
-    return list.filter((item) => item.title.toLowerCase().includes(keyword));
-  }, [collectionsQuery.data, search]);
-
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredCollections.length / PAGE_SIZE)
-  );
-  const currentPage = Math.min(page, totalPages);
-  const pagedCollections = filteredCollections.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE
-  );
+    if (!keyword) return loadedCollections;
+    return loadedCollections.filter((item) =>
+      item.title.toLowerCase().includes(keyword)
+    );
+  }, [loadedCollections, search]);
 
   const columns: TableColumn<Collection>[] = [
     {
@@ -120,58 +115,65 @@ export function CollectionsPage() {
 
   return (
     <>
-      <ResourceList<Collection>
-        title="Danh sách bộ sưu tập"
-        subtitle="Nhóm sản phẩm theo chủ đề hoặc danh mục trưng bày"
-        primaryAction={{
-          label: "Thêm bộ sưu tập",
-          onClick: () => navigate("/collections/new"),
-        }}
-        items={pagedCollections}
-        columns={columns}
-        rowKey="_id"
-        onRowClick={(collection) => navigate(`/collections/${collection._id}`)}
-        searchValue={search}
-        onSearchChange={(value) => {
-          setSearch(value);
-          setPage(1);
-        }}
-        searchPlaceholder="Tìm bộ sưu tập theo tên..."
-        page={currentPage}
-        pageSize={PAGE_SIZE}
-        total={filteredCollections.length}
-        onPageChange={setPage}
-        loading={collectionsQuery.isPending}
-        error={
-          deleteError ??
-          (collectionsQuery.isError
-            ? getErrorMessage(collectionsQuery.error)
-            : null)
-        }
-        onRetry={() => collectionsQuery.refetch()}
-        labels={viResourceListLabels}
-        emptyState={{
-          title: hasSearch
-            ? "Không tìm thấy bộ sưu tập phù hợp"
-            : "Chưa có bộ sưu tập nào",
-          body: hasSearch
-            ? "Thử nhập từ khóa khác để tìm kiếm."
-            : "Tạo bộ sưu tập đầu tiên để phân loại sản phẩm dễ dàng hơn.",
-          action: hasSearch
-            ? {
-                label: "Xóa tìm kiếm",
-                variant: "secondary",
-                onClick: () => {
-                  setSearch("");
-                  setPage(1);
+      <div className="flex flex-col gap-[var(--space-3)]">
+        <LoadedFilterNotice
+          loadedCount={loadedCollections.length}
+          total={total}
+          hasFilters={hasSearch}
+        />
+
+        <ResourceList<Collection>
+          title="Danh sách bộ sưu tập"
+          subtitle="Nhóm sản phẩm theo chủ đề hoặc danh mục trưng bày"
+          primaryAction={{
+            label: "Thêm bộ sưu tập",
+            onClick: () => navigate("/collections/new"),
+          }}
+          items={filteredCollections}
+          columns={columns}
+          rowKey="_id"
+          onRowClick={(collection) => navigate(`/collections/${collection._id}`)}
+          searchValue={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Tìm bộ sưu tập theo tên..."
+          toolbarActions={
+            <Badge tone="neutral" className="whitespace-nowrap">
+              Tổng: {formatNumber(total)}
+            </Badge>
+          }
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={total}
+          onPageChange={setPage}
+          loading={collectionsQuery.isPending}
+          error={
+            deleteError ??
+            (collectionsQuery.isError
+              ? getErrorMessage(collectionsQuery.error)
+              : null)
+          }
+          onRetry={() => collectionsQuery.refetch()}
+          labels={viResourceListLabels}
+          emptyState={{
+            title: hasSearch
+              ? "Không tìm thấy bộ sưu tập phù hợp"
+              : "Chưa có bộ sưu tập nào",
+            body: hasSearch
+              ? "Thử nhập từ khóa khác để tìm kiếm."
+              : "Tạo bộ sưu tập đầu tiên để phân loại sản phẩm dễ dàng hơn.",
+            action: hasSearch
+              ? {
+                  label: "Xóa tìm kiếm",
+                  variant: "secondary",
+                  onClick: () => setSearch(""),
+                }
+              : {
+                  label: "Thêm bộ sưu tập",
+                  onClick: () => navigate("/collections/new"),
                 },
-              }
-            : {
-                label: "Thêm bộ sưu tập",
-                onClick: () => navigate("/collections/new"),
-              },
-        }}
-      />
+          }}
+        />
+      </div>
 
       <ConfirmModal
         open={Boolean(deleteTarget)}

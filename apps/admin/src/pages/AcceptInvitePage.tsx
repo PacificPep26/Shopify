@@ -5,6 +5,7 @@ import { Button, Card, EmptyState, Input } from "@shoptify/ui";
 import { api } from "../lib/api";
 import { setStoredUser, setToken } from "../lib/auth";
 import { getErrorMessage } from "../lib/format";
+import { PASSWORD_HINT, validatePassword } from "../lib/password";
 
 export function AcceptInvitePage() {
   const [searchParams] = useSearchParams();
@@ -33,11 +34,14 @@ export function AcceptInvitePage() {
     event.preventDefault();
     setValidationError(null);
 
-    if (password && password.length < 6) {
-      setValidationError(
-        "Mật khẩu cần có ít nhất 6 ký tự (hoặc để trống nếu bạn đã có tài khoản)."
-      );
-      return;
+    if (password) {
+      const passwordErr = validatePassword(password);
+      if (passwordErr) {
+        setValidationError(
+          `${passwordErr} (Hoặc để trống nếu bạn đã có tài khoản.)`
+        );
+        return;
+      }
     }
 
     acceptMutation.mutate({
@@ -105,11 +109,11 @@ export function AcceptInvitePage() {
                 label="Mật khẩu"
                 type="password"
                 autoComplete="new-password"
-                placeholder="Từ 6 ký tự trở lên"
+                placeholder={PASSWORD_HINT}
                 value={password}
                 disabled={acceptMutation.isPending}
                 onChange={(e) => setPassword(e.target.value)}
-                hint="Nếu email của bạn đã có tài khoản trước đó, bạn có thể để trống mật khẩu."
+                hint={`${PASSWORD_HINT}. Nếu email của bạn đã có tài khoản trước đó, bạn có thể để trống mật khẩu.`}
               />
 
               <Button

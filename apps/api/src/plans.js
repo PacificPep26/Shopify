@@ -13,3 +13,6 @@ export const ROUTE_PERMISSION = { products: 'products', collections: 'products',
 // Tạm thời miễn phí: chỉ thu phí/khóa khi BILLING_ENABLED=1.
 export const billingEnabled = () => process.env.BILLING_ENABLED === '1';
 export const isActive = (sub, now = new Date()) => !billingEnabled() || !!sub && (sub.status === 'active' || (sub.status === 'trialing' && sub.trialEndsAt > now));
+
+// Mật khẩu phải là chuỗi 8-200 ký tự (giới hạn trên chặn băm quá dài; không nhận object/mảng từ JSON).
+export const okPassword = (p) => typeof p === 'string' && p.length >= 8 && p.length <= 200;

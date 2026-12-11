@@ -656,7 +656,7 @@ export function ProductFormPage() {
           <div className="flex flex-col gap-[var(--space-4)]">
             <Input
               label="Tên sản phẩm"
-              placeholder="Ví dụ: Kính râm Aviator Classic"
+              placeholder="Ví dụ: Áo thun cổ tròn"
               value={form.title}
               onChange={(e) => updateField("title", e.target.value)}
               required

@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Badge,
@@ -14,8 +15,8 @@ import {
 } from "@shoptify/ui";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ErrorAlert, isForbiddenError } from "../components/ErrorAlert";
-import { api } from "../lib/api";
-import { formatDateTime } from "../lib/format";
+import { ApiError, api } from "../lib/api";
+import { formatDateTime, getErrorMessage } from "../lib/format";
 import { useSession } from "../lib/session";
 import type {
   StaffInvite,
@@ -180,8 +181,9 @@ function AccessControls({
 }
 
 export function StaffPage() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { me } = useSession();
+  const { me, hasAccess } = useSession();
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
@@ -213,10 +215,29 @@ export function StaffPage() {
 
   const [deleteTarget, setDeleteTarget] = useState<StaffMember | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
+  const [policyNotice, setPolicyNotice] = useState<string | null>(null);
+  const [policyError, setPolicyError] = useState<unknown>(null);
 
   const staffQuery = useQuery({
     queryKey: ["staff"],
     queryFn: api.getStaff,
+  });
+
+  const policyMutation = useMutation({
+    mutationFn: (required: boolean) => api.updateOrgTwoFactorPolicy(required),
+    onSuccess: (res) => {
+      setPolicyError(null);
+      setPolicyNotice(
+        res.require2fa
+          ? "Đã bật bắt buộc xác thực 2 lớp cho mọi thành viên trong tổ chức."
+          : "Đã tắt bắt buộc xác thực 2 lớp cho tổ chức."
+      );
+      void queryClient.invalidateQueries({ queryKey: ["me"] });
+    },
+    onError: (err) => {
+      setPolicyNotice(null);
+      setPolicyError(err);
+    },
   });
 
   const stores = me?.stores ?? [];
@@ -381,6 +402,10 @@ export function StaffPage() {
 
   const members = staffQuery.data?.members ?? [];
   const invites = staffQuery.data?.invites ?? [];
+  const isOwner = hasAccess("owner");
+  const require2fa = Boolean(me?.require2fa);
+  const policyNeedsOwner2fa =
+    policyError instanceof ApiError && policyError.status === 409;
 
   const memberColumns: TableColumn<StaffMember>[] = [
     {
@@ -522,6 +547,81 @@ export function StaffPage() {
     <>
       <div className="flex flex-col gap-[var(--space-6)]">
         {actionError != null && <ErrorAlert error={actionError} />}
+
+        {isOwner && (
+          <Card
+            title="Chính sách bảo mật tổ chức"
+            subtitle="Áp dụng yêu cầu xác thực 2 lớp cho toàn bộ chủ sở hữu, quản trị viên và nhân viên"
+            padding="md"
+          >
+            <div className="flex flex-col gap-[var(--space-3)]">
+              {policyNotice && (
+                <div
+                  role="status"
+                  className="rounded-[var(--radius-sm)] border border-[color-mix(in_srgb,var(--color-success)_30%,transparent)] bg-[color-mix(in_srgb,var(--color-success)_10%,var(--color-surface))] px-[var(--space-3)] py-[var(--space-2)] text-[length:var(--font-base)] text-[var(--color-success)]"
+                >
+                  {policyNotice}
+                </div>
+              )}
+
+              {policyError != null && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-[var(--space-2)] rounded-[var(--radius-sm)] border border-[color-mix(in_srgb,var(--color-danger)_30%,transparent)] bg-[color-mix(in_srgb,var(--color-danger)_8%,var(--color-surface))] px-[var(--space-3)] py-[var(--space-2)] text-[length:var(--font-base)] text-[var(--color-danger)]"
+                >
+                  <span className="min-w-0 flex-1 break-words">
+                    {getErrorMessage(policyError)}
+                  </span>
+                  {policyNeedsOwner2fa && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => navigate("/account")}
+                    >
+                      Bật 2FA ngay
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              <div className="flex flex-col gap-[var(--space-3)] rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg)] p-[var(--space-3)] sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 flex-1">
+                  <div
+                    id="org-2fa-policy-label"
+                    className="font-medium text-[length:var(--font-base)] text-[var(--color-text)]"
+                  >
+                    Bắt buộc mọi thành viên dùng xác thực 2 lớp
+                  </div>
+                  <p className="mt-[var(--space-1)] text-[length:calc(var(--font-base)*0.857)] text-[var(--color-muted)]">
+                    Khi bật, mọi thành viên chưa cài đặt 2FA sẽ bị chuyển tới
+                    trang Tài khoản và không thể thao tác quản trị cho đến khi
+                    hoàn tất bật xác thực 2 lớp.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={require2fa}
+                  aria-labelledby="org-2fa-policy-label"
+                  disabled={policyMutation.isPending}
+                  onClick={() => policyMutation.mutate(!require2fa)}
+                  className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-[var(--space-2)] rounded-[var(--radius-pill)] border border-[var(--color-border)] bg-[var(--color-surface)] px-[var(--space-3)] py-[var(--space-2)] text-[length:var(--font-base)] font-medium text-[var(--color-text)] transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={
+                      require2fa
+                        ? "inline-block h-3 w-3 rounded-[var(--radius-pill)] bg-[var(--color-success)]"
+                        : "inline-block h-3 w-3 rounded-[var(--radius-pill)] bg-[var(--color-muted)]"
+                    }
+                  />
+                  <span>{require2fa ? "Đang bật" : "Đang tắt"}</span>
+                </button>
+              </div>
+            </div>
+          </Card>
+        )}
 
         {createdInviteLink && (
           <Card

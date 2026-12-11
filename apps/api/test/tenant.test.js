@@ -19,8 +19,8 @@ const call = async (path, { token, method = 'GET', body } = {}) => {
 };
 
 test('store A không đọc/sửa được dữ liệu store B, và luồng đặt hàng', async () => {
-  const a = (await call('/auth/register', { method: 'POST', body: { email: 'a@x.com', password: 'secret1', storeName: 'Kinh A' } })).json;
-  const b = (await call('/auth/register', { method: 'POST', body: { email: 'b@x.com', password: 'secret1', storeName: 'Kinh B' } })).json;
+  const a = (await call('/auth/register', { method: 'POST', body: { email: 'a@x.com', password: 'secret123', storeName: 'Kinh A' } })).json;
+  const b = (await call('/auth/register', { method: 'POST', body: { email: 'b@x.com', password: 'secret123', storeName: 'Kinh B' } })).json;
   const p = (await call('/products', { token: a.token, method: 'POST', body: { title: 'Ray', price: 100, status: 'active' } })).json;
 
   assert.equal((await call('/products', { token: b.token })).json.length, 0);

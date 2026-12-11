@@ -1,16 +1,7 @@
-import { useMemo, useState, type FormEvent } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  Button,
-  Card,
-  Input,
-  Modal,
-  Select,
-  Sidebar,
-  TopBar,
-  type SidebarItem,
-} from "@shoptify/ui";
+import { Button, Card, Input, Modal, Select, Sidebar, TopBar, type SidebarItem, Logo } from "@shoptify/ui";
 import { clearAuth, getStoredUser } from "../lib/auth";
 import { getErrorMessage } from "../lib/format";
 import { useSession, type AccessRule } from "../lib/session";
@@ -26,6 +17,7 @@ import {
   HomeIcon,
   InventoryIcon,
   OrderIcon,
+  PlatformIcon,
   ProductIcon,
   SettingsIcon,
   SparklesIcon,
@@ -175,6 +167,33 @@ const NAV_ITEMS: NavDef[] = [
     path: "/account",
     access: "authenticated",
     icon: <AccountIcon />,
+  },
+  {
+    id: "platform",
+    label: "Nền tảng",
+    path: "/platform",
+    access: "platformAdmin",
+    icon: <PlatformIcon />,
+    children: [
+      {
+        id: "platform-overview",
+        label: "Tổng quan",
+        path: "/platform",
+        access: "platformAdmin",
+      },
+      {
+        id: "platform-orgs",
+        label: "Tổ chức",
+        path: "/platform/orgs",
+        access: "platformAdmin",
+      },
+      {
+        id: "platform-audit",
+        label: "Nhật ký",
+        path: "/platform/audit",
+        access: "platformAdmin",
+      },
+    ],
   },
 ];
 
@@ -383,7 +402,41 @@ function resolvePageMeta(pathname: string): {
     return {
       activeId: "account",
       title: "Tài khoản",
-      subtitle: "Thông tin đăng nhập và đổi mật khẩu",
+      subtitle: "Thông tin đăng nhập, đổi mật khẩu và xác thực 2 lớp",
+    };
+  }
+  if (pathname === "/platform") {
+    return {
+      activeId: "platform-overview",
+      title: "Tổng quan nền tảng",
+      subtitle: "Thống kê tổ chức, cửa hàng, đơn hàng và GMV toàn hệ thống",
+    };
+  }
+  if (pathname.startsWith("/platform/orgs/")) {
+    return {
+      activeId: "platform-orgs",
+      title: "Chi tiết tổ chức",
+      subtitle: "Quản lý cửa hàng, thành viên, khóa tổ chức và cấp gói thủ công",
+    };
+  }
+  if (pathname.startsWith("/platform/orgs")) {
+    return {
+      activeId: "platform-orgs",
+      title: "Tổ chức",
+      subtitle: "Quản lý danh sách tổ chức trên nền tảng",
+    };
+  }
+  if (pathname.startsWith("/platform/audit")) {
+    return {
+      activeId: "platform-audit",
+      title: "Nhật ký nền tảng",
+      subtitle: "Lịch sử thao tác khóa, mở khóa và cấp gói thủ công",
+    };
+  }
+  if (pathname.startsWith("/platform")) {
+    return {
+      activeId: "platform-overview",
+      title: "Nền tảng",
     };
   }
   return { activeId: "home", title: "Trang chủ" };
@@ -420,7 +473,25 @@ export function AdminLayout() {
     switchingStore,
     paymentNotice,
     clearPaymentNotice,
+    suspendedNotice,
+    clearSuspendedNotice,
+    twoFactorRedirectSeq,
+    clearTwoFactorNotice,
   } = useSession();
+
+  const lastHandled2faSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (
+      twoFactorRedirectSeq > lastHandled2faSeqRef.current &&
+      !location.pathname.startsWith("/account")
+    ) {
+      lastHandled2faSeqRef.current = twoFactorRedirectSeq;
+      navigate("/account", { replace: true });
+    } else if (twoFactorRedirectSeq > lastHandled2faSeqRef.current) {
+      lastHandled2faSeqRef.current = twoFactorRedirectSeq;
+    }
+  }, [twoFactorRedirectSeq, location.pathname, navigate]);
 
   const storedUser = getStoredUser();
   const storeName = currentStore?.name || storedUser?.storeName || "Shoptify";
@@ -429,7 +500,11 @@ export function AdminLayout() {
   const sidebarItems = useMemo<SidebarItem[]>(() => {
     const filterAndMap = (items: NavDef[]): SidebarItem[] =>
       items
-        .filter((item) => hasAccess(item.access) && (item.id !== "billing" || me?.billingEnabled !== false))
+        .filter(
+          (item) =>
+            hasAccess(item.access) &&
+            (item.id !== "billing" || me?.billingEnabled !== false)
+        )
         .map((item) => ({
           id: item.id,
           label: item.label,
@@ -438,9 +513,12 @@ export function AdminLayout() {
           children: item.children ? filterAndMap(item.children) : undefined,
         }));
     return filterAndMap(NAV_ITEMS);
-  }, [hasAccess, navigate]);
+  }, [hasAccess, navigate, me?.billingEnabled]);
 
   const handleLogout = () => {
+    clearTwoFactorNotice();
+    clearSuspendedNotice();
+    clearPaymentNotice();
     clearAuth();
     queryClient.clear();
     navigate("/login", { replace: true });
@@ -490,6 +568,45 @@ export function AdminLayout() {
     );
   }
 
+  if (suspendedNotice != null) {
+    return (
+      <main className="flex min-h-screen w-full items-center justify-center bg-[var(--color-bg)] p-[var(--space-4)] text-[var(--color-text)]">
+        <div className="w-full max-w-lg">
+          <Card
+            title="Tài khoản đang bị tạm khóa"
+            subtitle="Quyền truy cập quản trị và cửa hàng hiện đã tạm ngưng"
+            padding="lg"
+          >
+            <div className="flex flex-col gap-[var(--space-4)]">
+              <div
+                role="alert"
+                className="rounded-[var(--radius-sm)] border border-[color-mix(in_srgb,var(--color-danger)_30%,transparent)] bg-[color-mix(in_srgb,var(--color-danger)_8%,var(--color-surface))] p-[var(--space-3)] text-[length:var(--font-base)] text-[var(--color-danger)]"
+              >
+                {suspendedNotice}
+              </div>
+              <p className="text-[length:var(--font-base)] text-[var(--color-muted)]">
+                Tổ chức của bạn hiện đang bị tạm khóa do vi phạm chính sách
+                hoạt động hoặc cần xác minh thêm thông tin. Trong thời gian
+                này, chủ shop và nhân viên không thể đăng nhập làm việc và cửa
+                hàng trực tuyến tạm ngừng hoạt động.
+              </p>
+              <p className="text-[length:var(--font-base)] text-[var(--color-text)]">
+                Vui lòng liên hệ bộ phận hỗ trợ qua email{" "}
+                <strong className="break-all">support@shoptify.vn</strong> để
+                được kiểm tra và mở khóa.
+              </p>
+              <div className="flex justify-end">
+                <Button variant="primary" fullWidth onClick={handleLogout}>
+                  Đăng xuất
+                </Button>
+              </div>
+            </div>
+          </Card>
+        </div>
+      </main>
+    );
+  }
+
   if (sessionError && !me) {
     return (
       <div className="flex min-h-screen w-full items-center justify-center bg-[var(--color-bg)] p-[var(--space-4)] text-[var(--color-text)]">
@@ -517,6 +634,14 @@ export function AdminLayout() {
     );
   }
 
+  if (
+    me?.require2fa &&
+    !me?.twoFactorEnabled &&
+    !location.pathname.startsWith("/account")
+  ) {
+    return <Navigate to="/account" replace />;
+  }
+
   const stores = me?.stores ?? [];
   const storeOptions = stores.map((s) => ({
     label: s.name,
@@ -540,6 +665,7 @@ export function AdminLayout() {
         className="md:sticky md:top-0 md:h-screen"
         brand={
           <div className="flex flex-col gap-[var(--space-2)]">
+            <Logo className="text-[length:var(--font-base)] text-[var(--color-sidebar-text)]" />
             <div className="flex flex-col">
               <span className="truncate font-semibold text-[length:var(--font-title)] text-[var(--color-sidebar-text)]">
                 {storeName}
@@ -748,7 +874,7 @@ export function AdminLayout() {
 
           <Input
             label="Tên cửa hàng"
-            placeholder="Ví dụ: Tiệm Kính Hà Nội"
+            placeholder="Ví dụ: Cửa hàng Hà Nội"
             value={newStoreName}
             disabled={creatingStore}
             onChange={(e) => setNewStoreName(e.target.value)}
